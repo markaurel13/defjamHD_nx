@@ -9481,6 +9481,14 @@ void sub_0001A4E0(void)
     #define fp_st1() fp_st(1)
 
 loc_0001A4E0: ;
+    {
+        extern void ws_view_params(uint32_t vp, uint32_t mode, uint32_t out_fov, uint32_t out_aspect, uint32_t out_y, uint32_t out_height);
+        ws_view_params(g_ecx, MEM32(g_esp + 4), MEM32(g_esp + 8), MEM32(g_esp + 12), MEM32(g_esp + 16), MEM32(g_esp + 20));
+        g_esp += 24;
+        recomp_fp_top_st(g_fp_top);
+        recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_esp(g_esp);
+        return;
+    }
     eax = MEM32(esp + 4);
     _fb = (uint32_t)(0) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
     eax = eax - 0;
@@ -9945,6 +9953,7 @@ void sub_0001A7A0(void)
     #define fp_st1() fp_st(1)
 
 loc_0001A7A0: ;
+    { extern void ws_view_rect_enter(uint32_t esp); ws_view_rect_enter(g_esp); }
     fp_push(MEMF(esp + 0xC)); /* fld float */
     fp_push(MEMF(ecx + 0x1C)); /* fld float */
     g_fp_cmp = RECOMP_FCMP(fp_top(), fp_st1()); g_fp_cc = RECOMP_FCMP_CC(g_fp_cmp); fp_pop(); fp_pop(); /* fucompp  */

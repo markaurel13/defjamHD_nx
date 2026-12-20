@@ -150,6 +150,10 @@ typedef struct {
      * and equal direct[] pointers read the same vertex bytes, so a back end
      * may reuse what it uploaded for the first (instancing). */
     uint32_t        vtx_epoch;
+    /* Native Hor+ widescreen 2D placement classified by nv2a_pb_exec:
+     * 0 = none (3D or full-screen stretch), 1 = center, 2 = left, 3 = right. */
+    uint8_t         ws_mode;
+    float           ws_dy;
 } Nv2aRawBatch;
 
 /* Resolve a DMA offset the title programmed (texture, surface) to a guest VA. */

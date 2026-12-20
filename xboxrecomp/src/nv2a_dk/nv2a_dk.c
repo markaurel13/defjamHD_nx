@@ -223,6 +223,28 @@ static int         s_ovl_dirty = 1;
 static char        s_ovl_text[32] = "0.0 FPS";
 static PadState    s_ovl_pad;
 
+/* ── Native Hor+ Widescreen 2D Placement (owned by nv2a_pb_exec.c) ── */
+extern float nv2a_ws_get_k(void);
+extern int   nv2a_ws_get_hud_frames(void);
+extern int   nv2a_ws_get_hud_bottom(void);
+extern void  nv2a_ws_on_flip(void);
+
+static uint32_t    s_ws_st_xf[3];
+static uint32_t    s_ws_st_cls[4];
+static uint32_t    s_ws_st_rt_quad = 0;
+
+enum { WS_PLACE_NONE = 0, WS_PLACE_CENTER = 1, WS_PLACE_LEFT = 2, WS_PLACE_RIGHT = 3 };
+
+static inline float ws_map_x(float x, int mode, float k)
+{
+    switch (mode) {
+    case WS_PLACE_LEFT:   return x * k;
+    case WS_PLACE_RIGHT:  return 640.0f - (640.0f - x) * k;
+    case WS_PLACE_CENTER: return 320.0f + (x - 320.0f) * k;
+    default:              return x;
+    }
+}
+
 static ShaderEntry s_shaders[DK_MAX_SHADERS];
 static TexEntry    s_tex_cache[DK_MAX_TEX];
 static RtEntry     s_rts[DK_MAX_RT];
@@ -862,7 +884,7 @@ static int dk_init(void)
         char *buf = (char *)malloc(flen);
         snprintf(buf, flen, "%s%s", pre, fix);
         char *dk = to_dk_glsl(buf); free(buf);
-        if (nv2a_dk_uam_get_or_compile(0xF1CED001ULL, NV2A_UAM_VERTEX, dk, &dksh, &sz)) {
+        if (nv2a_dk_uam_get_or_compile(0xF1CED003ULL, NV2A_UAM_VERTEX, dk, &dksh, &sz)) {
             upload_shader_dksh(dksh, sz, &s_fixed_vs, NULL); free(dksh);
         }
         free(dk);
@@ -1378,7 +1400,7 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     /* Build vertex shader */
     DkShader *vs = &s_fixed_vs;
     if (b->xform == 2 && b->vp_program && b->vp_slots) {
-        uint64_t vhash = fnv1a_64(b->vp_program, (size_t)b->vp_slots * 16u) ^ ((uint64_t)b->vp_start << 32);
+        uint64_t vhash = fnv1a_64(b->vp_program, (size_t)b->vp_slots * 16u) ^ ((uint64_t)b->vp_start << 32) ^ 0x57533137ULL;
         DkShader *compiled = find_shader(vhash, NV2A_UAM_VERTEX);
         if (!compiled) {
             char vsrc[65536];
@@ -1429,14 +1451,22 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, shaders, 2);
 
     /* Vertex shader uniforms (binding 0 & 6) */
+    float ws_k = nv2a_ws_get_k();
+    int ws_mode = (ws_k < 0.999f) ? (int)b->ws_mode : WS_PLACE_NONE;
+    if (b->xform < 3u) s_ws_st_xf[b->xform]++;
     DkGpuAddr vsu_gpu = 0, vsc_gpu = 0;
     VsUniforms *vsu = (VsUniforms *)data_alloc(sizeof(VsUniforms), DK_UNIFORM_BUF_ALIGNMENT, &vsu_gpu);
     if (!vsu) return;
     float zmax = b->zeta_va ? ((((r[R_SURF_FMT] >> 4) & 0xFu) == 1u) ? 65535.0f : 16777215.0f) : 1.0f;
-    vsu->u_surf[0] = 2.0f / (float)b->surface.width;
+    float ws_sx = 2.0f / (float)b->surface.width;
+    float ws_ox = -1.0f;
+    if (ws_mode == WS_PLACE_CENTER)     { ws_sx *= ws_k; ws_ox = -ws_k; }
+    else if (ws_mode == WS_PLACE_LEFT)  { ws_sx *= ws_k; ws_ox = -1.0f; }
+    else if (ws_mode == WS_PLACE_RIGHT) { ws_sx *= ws_k; ws_ox = 1.0f - 2.0f * ws_k; }
+    vsu->u_surf[0] = ws_sx;
     vsu->u_surf[1] = 2.0f / (float)b->surface.height;
     vsu->u_surf[2] = 1.0f / zmax;
-    vsu->u_surf[3] = 0.0f;
+    vsu->u_surf[3] = ws_ox;
     memcpy(vsu->u_m, b->composite, sizeof vsu->u_m);
     memcpy(vsu->u_vpoff, b->vp_offset, sizeof vsu->u_vpoff);
     vsu->u_aa[0] = b->aa_sx ? b->aa_sx : 1.0f;
@@ -1465,6 +1495,8 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     if (!fsu) return;
     memset(fsu, 0, sizeof *fsu);
     DkResHandle tex_handles[4];
+    int tex0_active = 0, tex0_is_rt = 0;
+    uint32_t tex0_w = 0, tex0_h = 0;
     for (int i = 0; i < 4; i++) {
         uint32_t fmt_reg = r[R_TEX_FORMAT(i)];
         uint32_t ctrl0   = r[R_TEX_CONTROL0(i)];
@@ -1499,9 +1531,11 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
             if (rt_hit >= 0) {
                 dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image);
                 desc = s_rts[rt_hit].desc_idx;
+                if (i == 0) tex0_is_rt = 1;
             } else {
                 desc = tex_get(b->tex_va[i], b->pal_va[i], r[R_TEX_PAL(i)], color, tw, th, pitch);
             }
+            if (i == 0) { tex0_active = 1; tex0_w = tw; tex0_h = th; }
         }
         tex_handles[i] = dkMakeTextureHandle(desc, sampler_index_for(au, av));
     }
@@ -1583,6 +1617,16 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     rs.frontFace = (r[R_FRONT_FACE] == 0x0900) ? DkFrontFace_CW : DkFrontFace_CCW;
     dkCmdBufBindRasterizerState(cb, &rs);
 
+    if (tex0_is_rt) {
+        s_ws_st_rt_quad++;
+        if (ws_mode != WS_PLACE_NONE) {
+            ws_mode = WS_PLACE_NONE;
+            vsu->u_surf[0] = 2.0f / (float)b->surface.width;
+            vsu->u_surf[3] = -1.0f;
+        }
+    }
+    if (ws_mode >= 0 && ws_mode < 4) s_ws_st_cls[ws_mode]++;
+
     {
         uint32_t rt_w = b->surface.width, rt_h = b->surface.height;
         uint32_t aa_sx = (uint32_t)(b->aa_sx > 0.5f ? b->aa_sx : 1.0f);
@@ -1597,6 +1641,14 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
             sc.y = y0;
             sc.width  = (x0 + cw > rt_w) ? (rt_w - x0) : cw;
             sc.height = (y0 + ch > rt_h) ? (rt_h - y0) : ch;
+        }
+        if (ws_mode != WS_PLACE_NONE) {
+            float sx0 = ws_map_x((float)sc.x / (float)aa_sx, ws_mode, ws_k) * (float)aa_sx;
+            float sx1 = ws_map_x((float)(sc.x + sc.width) / (float)aa_sx, ws_mode, ws_k) * (float)aa_sx;
+            if (sx0 < 0.0f) sx0 = 0.0f;
+            if (sx1 > (float)rt_w) sx1 = (float)rt_w;
+            sc.x = (uint32_t)sx0;
+            sc.width = (sx1 > sx0) ? (uint32_t)(sx1 - sx0 + 0.5f) : 0u;
         }
         dkCmdBufSetScissors(cb, 0, &sc, 1);
     }
@@ -1714,8 +1766,9 @@ static void dk_flip(void)
     dkCmdBufClearColor(cb, 0, DkColorMask_RGBA, black);
 
     /* Present last rendered Xbox surface scaled to 1280x720 (4:3 or 16:9 widescreen) */
+    nv2a_ws_on_flip();
     if (s_last_rt >= 0 && s_rts[s_last_rt].used) {
-        int wide = xbox_video_widescreen() || (getenv("RECOMP_WIDESCREEN") && *getenv("RECOMP_WIDESCREEN") == '1');
+        int wide = (nv2a_ws_get_k() < 0.999f) || xbox_video_widescreen() || (getenv("RECOMP_WIDESCREEN") && *getenv("RECOMP_WIDESCREEN") == '1');
         float dst_w = wide ? (float)DK_SCREEN_W : ((float)DK_SCREEN_H * 4.0f / 3.0f);
         float dst_x = ((float)DK_SCREEN_W - dst_w) * 0.5f;
         DkViewport vp = { dst_x, 0.0f, dst_w, (float)DK_SCREEN_H, 0.0f, 1.0f };
@@ -1854,6 +1907,14 @@ static void dk_flip(void)
                     s_last_rt >= 0 ? s_rts[s_last_rt].h : 0,
                     s_diag_flip_rt_changes, s_diag_max_draws_frame, s_diag_clears_tot,
                     s_diag_tex_uploads, s_diag_tex_hits);
+            fprintf(stderr, "[WS-STAT] k=%.3f hud=%d/%d xf=%u/%u/%u cls=N:%u/C:%u/L:%u/R:%u rtq=%u\n",
+                    nv2a_ws_get_k(), nv2a_ws_get_hud_frames(), nv2a_ws_get_hud_bottom(),
+                    s_ws_st_xf[0], s_ws_st_xf[1], s_ws_st_xf[2],
+                    s_ws_st_cls[0], s_ws_st_cls[1], s_ws_st_cls[2], s_ws_st_cls[3],
+                    s_ws_st_rt_quad);
+            s_ws_st_xf[0] = s_ws_st_xf[1] = s_ws_st_xf[2] = 0;
+            s_ws_st_cls[0] = s_ws_st_cls[1] = s_ws_st_cls[2] = s_ws_st_cls[3] = 0;
+            s_ws_st_rt_quad = 0;
             fprintf(stderr, "[nv2a_dk][PROF] ms/10s: vsh=%.0f psh=%.0f tex=%.0f vtx=%.0f tot=%.0f\n",
                     s_diag_t_vsh / 19200.0, s_diag_t_psh / 19200.0,
                     s_diag_t_tex / 19200.0, s_diag_t_vtx / 19200.0,

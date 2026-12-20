@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include <xbox/xboxrecomp.h>
+#include "widescreen.h"
 
 #ifdef __SWITCH__
 /* libnx lives in switch_nx.c: <switch.h> and the Win32 vocabulary collide. */
@@ -340,10 +341,9 @@ static int game_main(void)
     setenv("RECOMP_USB_NDP", "4", 0);
     setenv("RECOMP_USB_PORT", "2", 0);
     setenv("RECOMP_USB_PORT2", "3", 0);
-    /* The title renders 4:3 (round EA logo, fighters in proportion in the
-     * raw frames), so the presenter's 16:9 stretch only distorts it.
-     * RECOMP_WIDESCREEN=1 brings it back. */
-    setenv("RECOMP_WIDESCREEN", "0", 0);
+    /* Native Hor+ 16:9 widescreen (src/widescreen.c + nv2a_dk 2D placement).
+     * RECOMP_WIDESCREEN=0 reverts to exact 4:3. */
+    setenv("RECOMP_WIDESCREEN", "1", 0);
     setenv("RECOMP_PB_EXEC", "1", 0);   /* the title draws through NV2A */
 #endif
 #if defined(__SWITCH__)
@@ -380,6 +380,9 @@ static int game_main(void)
     g_xbox_mem_offset = xbox_GetMemoryOffset();
     printf("Xbox memory mapped at host offset 0x%llX\n",
            (unsigned long long)g_xbox_mem_offset);
+
+    /* Initialise native Hor+ widescreen (before renderer / entry point). */
+    ws_init();
 
     /* The emulated APU. DirectSound's accesses reach it through the MMIO
      * accessors the DSOUND section is lifted with (regen.sh passes

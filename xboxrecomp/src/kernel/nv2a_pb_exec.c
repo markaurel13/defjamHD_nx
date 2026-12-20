@@ -3250,6 +3250,41 @@ static uint16_t raw_direct_attrs(Nv2aRawBatch *rb, uint16_t present,
 
 static void attr_const_init(void);
 
+/* ── Native Hor+ Widescreen 2D State & Classifier ─────────────────── */
+static float s_ws_k = 1.0f;
+static float s_ws_hud_reach = 1.0f;
+static float s_ws_left_tag = 0.0f;
+static int   s_ws_hud_frames = 0;
+static int   s_ws_hud_bottom = 0;
+
+void nv2a_ws_configure(float k, float hud_reach)
+{
+    s_ws_k = (k > 0.0f && k < 0.999f) ? k : 1.0f;
+    s_ws_hud_reach = (hud_reach > 0.0f && hud_reach <= 1.0f) ? hud_reach : 1.0f;
+}
+
+void nv2a_ws_hud_heartbeat(int bottom_rows)
+{
+    s_ws_hud_frames = 30;
+    s_ws_hud_bottom = bottom_rows ? 1 : 0;
+}
+
+void nv2a_ws_set_left_tag(float y_offset)
+{
+    s_ws_left_tag = y_offset;
+}
+
+void nv2a_ws_on_flip(void)
+{
+    if (s_ws_hud_frames > 0)
+        s_ws_hud_frames--;
+}
+
+float nv2a_ws_get_k(void)          { return s_ws_k; }
+int   nv2a_ws_get_hud_frames(void) { return s_ws_hud_frames; }
+int   nv2a_ws_get_hud_bottom(void) { return s_ws_hud_bottom; }
+float nv2a_ws_get_left_tag(void)   { return s_ws_left_tag; }
+
 void (*nv2a_raw_batch_hook)(Nv2aRawBatch *rb, float *attrs);
 
 static void raw_batch(void)
@@ -3350,6 +3385,73 @@ static void raw_batch(void)
         s_vtx_epoch++;
     rb.vp_prog_gen = s_vp.prog_gen ? s_vp.prog_gen : 1;
     rb.vp_const_gen = s_vp.const_gen ? s_vp.const_gen : 1;
+    rb.ws_mode = 0;
+    rb.ws_dy = 0.0f;
+    if (s_ws_k < 0.999f && nv > 0 && (rb.xform == 2 || rb.xform == 0)) {
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+        int is_2d = 1;
+        for (i = 0; i < nv; i++) {
+            float px, py, pz, pw;
+            if (rb.xform == 2) {
+                VpOut o;
+                vp_run((float (*)[4])(s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4), &o);
+                if (!o.ok) { is_2d = 0; break; }
+                px = o.pos[0]; py = o.pos[1]; pz = o.pos[2]; pw = o.pos[3];
+            } else {
+                const float *v = s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4;
+                px = v[0]; py = v[1]; pz = v[2]; pw = v[3];
+            }
+            if (fabsf(pw - 1.0f) > 0.01f) { is_2d = 0; break; }
+            if (i == 0) {
+                z0 = z1 = pz;
+            } else {
+                if (pz < z0) z0 = pz;
+                if (pz > z1) z1 = pz;
+                if (z1 - z0 > 1e-3f) { is_2d = 0; break; }
+            }
+            if (px < x0) x0 = px;
+            if (px > x1) x1 = px;
+            if (py < y0) y0 = py;
+            if (py > y1) y1 = py;
+        }
+        if (is_2d) {
+            uint32_t sp = s_reg[0x1E60u / 4];
+            uint32_t fmt0 = s_reg[0x1B04u / 4];
+            uint32_t ctl0 = s_reg[0x1B0Cu / 4];
+            uint32_t rect0 = s_reg[0x1B1Cu / 4];
+            int tex0_active = ((sp & 0x1Fu) != 0) && ((ctl0 & 0x40000000u) != 0) && (rb.tex_va[0] != 0);
+            uint32_t color0 = (fmt0 >> 8) & 0xFFu;
+            int swizzled0 = (color0 != 0x12u && color0 != 0x1Au && color0 != 0x1Bu &&
+                             color0 != 0x1Cu && color0 != 0x1Du && color0 != 0x1Eu &&
+                             color0 != 0x1Fu && color0 != 0x2Eu && color0 != 0x2Fu &&
+                             color0 != 0x3Fu && color0 != 0x40u);
+            uint32_t tw0 = swizzled0 ? (1u << ((fmt0 >> 20) & 0xFu)) : ((rect0 >> 16) & 0xFFFFu);
+            uint32_t th0 = swizzled0 ? (1u << ((fmt0 >> 24) & 0xFu)) : (rect0 & 0xFFFFu);
+            uint32_t blend_en  = s_reg[0x0304u / 4];
+            uint32_t blend_src = s_reg[0x0344u / 4];
+            uint32_t blend_dst = s_reg[0x0348u / 4];
+            int is_mul_vignette = (blend_en != 0u && blend_src == 0x0306u && blend_dst == 0u);
+            if (s_ws_left_tag > 0.0f && y0 >= s_ws_left_tag - 1024.0f && y0 <= s_ws_left_tag + 1024.0f) {
+                rb.ws_mode = 2; /* LEFT */
+                rb.ws_dy = -s_ws_left_tag;
+            } else if (x0 <= 2.0f && x1 >= 638.0f && y0 <= 2.0f && y1 >= 478.0f &&
+                       (s_ws_hud_frames > 0 || is_mul_vignette || !tex0_active || (tw0 <= 32u && th0 <= 32u))) {
+                rb.ws_mode = 0; /* STRETCH full-screen fill / vignette (fight + cinematics) */
+            } else if (s_ws_hud_frames > 0 && (x1 <= 300.0f || x0 >= 340.0f)) {
+                float h = y1 - y0;
+                int top = (y1 <= 146.0f) ||
+                          (y0 >= 118.0f && y0 <= 150.0f && y1 <= 190.0f && (h <= 18.0f || h >= 60.0f));
+                int bot = s_ws_hud_bottom && (
+                          (y0 >= 336.0f) ||
+                          (h >= 60.0f && y0 >= 320.0f && y0 <= 340.0f) ||
+                          (h <= 12.0f && y0 >= 330.0f && y0 <= 340.0f && y1 <= 350.0f) ||
+                          (h <= 18.0f && y0 >= 308.0f && y1 >= 326.0f && y1 <= 332.0f));
+                rb.ws_mode = (top || bot) ? ((x1 <= 300.0f) ? 2 : 3) : 1;
+            } else {
+                rb.ws_mode = 1; /* CENTER */
+            }
+        }
+    }
     if (nv2a_raw_batch_hook)
         nv2a_raw_batch_hook(&rb, s_raw_attrs);
     s_backend->draw_raw(&rb);

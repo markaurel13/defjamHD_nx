@@ -308,11 +308,10 @@ static const char s_vk_prelude[] =
      * vertex is clipped by x/y anyway and its true z is about w: clamping it
      * to 0 skewed the interpolated depth of triangles crossing the eye plane
      * (walls in hood view turned transparent, objects showed through them). */
-    NV2A_SNAP_GLSL
     "vec4 nv2a_clip(vec3 sw, float w) {\n"
     "    float z = sw.z * u_surf.z;\n"
-    "    sw.xy = nv2a_snap(sw.xy, w);\n"
-    "    return vec4(sw.x * u_surf.x - w, sw.y * u_surf.y - w,\n"
+    "    if (w > 0.0) sw.xy = (trunc(sw.xy / w * 16.0) / 16.0) * w;\n"
+    "    return vec4(sw.x * u_surf.x + u_surf.w * w, sw.y * u_surf.y - w,\n"
     "                w > 0.0 ? clamp(z, 0.0, w) : z, w);\n"
     "}\n";
 

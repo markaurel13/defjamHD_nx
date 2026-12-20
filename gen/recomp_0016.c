@@ -8796,6 +8796,7 @@ void sub_00087700(void)
     (void)_fa; (void)_fb; (void)_fas; (void)_fbs;
 
 loc_00087700: ;
+    { extern void ws_fight_step(void); ws_fight_step(); }
     PUSH32(esp, esi);
     esi = ecx;
     PUSH32(esp, 0x3BDE80);
@@ -19129,6 +19130,7 @@ void sub_0008BE60(void)
     ebp = g_seh_ebp; /* fpo_leaf: inherit caller's frame */
 
 loc_0008BE60: ;
+    { extern void ws_match_update(uint32_t match_obj); ws_match_update(g_ecx); }
     PUSH32(esp, ebx);
     PUSH32(esp, ebp);
     PUSH32(esp, esi);

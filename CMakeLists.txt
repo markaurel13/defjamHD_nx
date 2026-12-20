@@ -54,6 +54,7 @@ file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "${DEFJAM_GEN_DIR}/*.c")
 set(GAME_SOURCES
     src/main.c
     src/recomp_manual.c
+    src/widescreen.c
     src/switch_nx.c
     src/prof_linux.c
 )

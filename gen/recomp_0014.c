@@ -32061,6 +32061,7 @@ void sub_00079B60(void)
     (void)_fa; (void)_fb; (void)_fas; (void)_fbs;
 
 loc_00079B60: ;
+    { extern void ws_fight_tick(void); ws_fight_tick(); }
     PUSH32(esp, ecx);
     PUSH32(esp, ebx);
     PUSH32(esp, esi);
