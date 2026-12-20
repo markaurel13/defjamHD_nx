@@ -1,0 +1,53 @@
+# Secrets & local tooling
+github_credentials
+.opencode/
+
+# Copyrighted game data / ISOs / extracted assets / Switch SD layout
+Def Jam - Fight for NY (USA)/
+game/
+switch_sd/
+*.iso
+*.xiso
+*.xbe
+*.nro
+*.nacp
+*.elf
+*.nso
+*.dksh
+xboxrecomp/tools/disasm/output/
+
+# Build outputs & environments
+build/
+build-*/
+.venv/
+**/__pycache__/
+*.pyc
+*.pyo
+*.o
+*.a
+*.d
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+
+# Logs & crash dumps
+*.log
+defjamx_log.txt
+dk_diag.txt
+
+# Local reference repositories & bulky guides
+_refs/
+guides/
+
+# Local backup folders
+gen/.bak_*/
+
+# Editor / OS files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

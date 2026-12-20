@@ -1,0 +1,466 @@
+/*
+ * nv2a_hdtex.c -- XRTEX01 HD texture pack loader for Nintendo Switch / Deko3D.
+ *
+ * Compatible with DefJamFFNY-recomp / Thunderstore packs:
+ *   <root>/<pack>/manifest.ini
+ *   <root>/<pack>/textures/<64-hex-sha256>.(dds|png)
+ *
+ * Environment overrides:
+ *   RECOMP_TEXTURE_ROOT / DEFJAM_TEXTURE_ROOT   (default: sdmc:/switch/defjamx/mods)
+ *   RECOMP_TEXTURE_PACKS / DEFJAM_TEXTURE_PACKS (semicolon-separated; last wins)
+ *   RECOMP_TEXTURE_ENABLED=0                    (disable all HD packs)
+ */
+#include "nv2a_hdtex.h"
+#include "mod_sha256.h"
+
+#include <ctype.h>
+#include <dirent.h>
+#include <png.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    uint8_t hash[32];
+    char   *path;
+    int     used;
+} HdEntry;
+
+static HdEntry *s_table;
+static uint32_t s_cap;
+static uint32_t s_count;
+static uint32_t s_hits;
+static uint32_t s_misses;
+
+static uint64_t hash_slot(const uint8_t h[32])
+{
+    uint64_t v = 0;
+    memcpy(&v, h, sizeof v);
+    return v ^ (v >> 33);
+}
+
+static void table_grow(void)
+{
+    uint32_t new_cap = s_cap ? s_cap * 2u : 4096u;
+    HdEntry *nt = (HdEntry *)calloc(new_cap, sizeof(*nt));
+    if (!nt)
+        return;
+    for (uint32_t i = 0; i < s_cap; i++) {
+        if (!s_table[i].used)
+            continue;
+        uint32_t idx = (uint32_t)(hash_slot(s_table[i].hash) & (new_cap - 1u));
+        while (nt[idx].used)
+            idx = (idx + 1u) & (new_cap - 1u);
+        nt[idx] = s_table[i];
+    }
+    free(s_table);
+    s_table = nt;
+    s_cap = new_cap;
+}
+
+static void table_put(const uint8_t h[32], const char *full_path)
+{
+    if (!s_cap || s_count * 2u >= s_cap)
+        table_grow();
+    if (!s_cap)
+        return;
+    uint32_t idx = (uint32_t)(hash_slot(h) & (s_cap - 1u));
+    while (s_table[idx].used) {
+        if (memcmp(s_table[idx].hash, h, 32) == 0) {
+            /* Later pack in load order wins */
+            free(s_table[idx].path);
+            s_table[idx].path = strdup(full_path);
+            return;
+        }
+        idx = (idx + 1u) & (s_cap - 1u);
+    }
+    memcpy(s_table[idx].hash, h, 32);
+    s_table[idx].path = strdup(full_path);
+    s_table[idx].used = 1;
+    s_count++;
+}
+
+static const char *table_find(const uint8_t h[32])
+{
+    if (!s_cap || !s_count)
+        return NULL;
+    uint32_t idx = (uint32_t)(hash_slot(h) & (s_cap - 1u));
+    while (s_table[idx].used) {
+        if (memcmp(s_table[idx].hash, h, 32) == 0)
+            return s_table[idx].path;
+        idx = (idx + 1u) & (s_cap - 1u);
+    }
+    return NULL;
+}
+
+static int hex_val(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static int parse_hex32(const char *s, uint8_t out[32])
+{
+    for (int i = 0; i < 32; i++) {
+        int hi = hex_val(s[i * 2]);
+        int lo = hex_val(s[i * 2 + 1]);
+        if (hi < 0 || lo < 0)
+            return 0;
+        out[i] = (uint8_t)((hi << 4) | lo);
+    }
+    return s[64] == '\0';
+}
+
+static int safe_rel_path(const char *p)
+{
+    if (!p || !*p || p[0] == '/' || p[0] == '\\')
+        return 0;
+    if (strstr(p, ".."))
+        return 0;
+    return 1;
+}
+
+static void trim(char *s)
+{
+    size_t len = strlen(s);
+    while (len && (s[len - 1] == '\r' || s[len - 1] == '\n' ||
+                   s[len - 1] == ' '  || s[len - 1] == '\t'))
+        s[--len] = '\0';
+}
+
+static int file_exists(const char *path)
+{
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return 0;
+    fclose(fp);
+    return 1;
+}
+
+static void load_manifest(const char *pack_dir)
+{
+    char mpath[512];
+    snprintf(mpath, sizeof mpath, "%s/manifest.ini", pack_dir);
+    FILE *fp = fopen(mpath, "r");
+    if (!fp)
+        return;
+
+    char line[1024];
+    int in_textures = 0;
+    uint32_t added = 0;
+    while (fgets(line, sizeof line, fp)) {
+        trim(line);
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '#' || *p == ';')
+            continue;
+        if (*p == '[') {
+            in_textures = (strcmp(p, "[textures]") == 0);
+            continue;
+        }
+        if (!in_textures)
+            continue;
+        char *eq = strchr(p, '=');
+        if (!eq)
+            continue;
+        *eq = '\0';
+        char *val = eq + 1;
+        trim(p);
+        while (*val == ' ' || *val == '\t') val++;
+        trim(val);
+
+        uint8_t hash[32];
+        if (strlen(p) != 64 || !parse_hex32(p, hash) || !safe_rel_path(val))
+            continue;
+
+        char full[768];
+        snprintf(full, sizeof full, "%s/%s", pack_dir, val);
+
+        /* Prefer pre-converted .dds sibling beside .png for zero-decode Maxwell BC sampling */
+        size_t flen = strlen(full);
+        if (flen > 4 && strcasecmp(full + flen - 4, ".png") == 0) {
+            char dds_path[768];
+            memcpy(dds_path, full, flen - 4);
+            strcpy(dds_path + flen - 4, ".dds");
+            if (file_exists(dds_path)) {
+                table_put(hash, dds_path);
+                added++;
+                continue;
+            }
+        }
+        if (file_exists(full)) {
+            table_put(hash, full);
+            added++;
+        }
+    }
+    fclose(fp);
+    if (added)
+        fprintf(stderr, "[hdtex] loaded %u entries from %s\n", added, mpath);
+}
+
+void nv2a_hdtex_init(const char *default_root)
+{
+    nv2a_hdtex_shutdown();
+
+    const char *en = getenv("RECOMP_TEXTURE_ENABLED");
+    if (en && strcmp(en, "0") == 0) {
+        fprintf(stderr, "[hdtex] disabled by RECOMP_TEXTURE_ENABLED=0\n");
+        return;
+    }
+
+    const char *root = getenv("RECOMP_TEXTURE_ROOT");
+    if (!root || !*root) root = getenv("DEFJAM_TEXTURE_ROOT");
+    if (!root || !*root) root = default_root;
+    if (!root || !*root)
+        return;
+
+    const char *packs = getenv("RECOMP_TEXTURE_PACKS");
+    if (!packs || !*packs) packs = getenv("DEFJAM_TEXTURE_PACKS");
+
+    if (packs && *packs) {
+        char buf[1024];
+        snprintf(buf, sizeof buf, "%s", packs);
+        char *tok = strtok(buf, ";");
+        while (tok) {
+            while (*tok == ' ' || *tok == '\t') tok++;
+            trim(tok);
+            if (*tok && safe_rel_path(tok)) {
+                char dir[512];
+                snprintf(dir, sizeof dir, "%s/%s", root, tok);
+                load_manifest(dir);
+            }
+            tok = strtok(NULL, ";");
+        }
+    } else {
+        /* Auto-discover all packs with manifest.ini under root */
+        DIR *d = opendir(root);
+        if (d) {
+            struct dirent *de;
+            while ((de = readdir(d)) != NULL) {
+                if (de->d_name[0] == '.')
+                    continue;
+                char dir[512];
+                snprintf(dir, sizeof dir, "%s/%s", root, de->d_name);
+                load_manifest(dir);
+            }
+            closedir(d);
+        }
+    }
+
+    if (s_count)
+        fprintf(stderr, "[hdtex] ready: %u unique HD textures indexed from %s\n", s_count, root);
+}
+
+void nv2a_hdtex_shutdown(void)
+{
+    if (s_count)
+        fprintf(stderr, "[hdtex] stats: %u hits, %u misses\n", s_hits, s_misses);
+    for (uint32_t i = 0; i < s_cap; i++)
+        free(s_table[i].path);
+    free(s_table);
+    s_table = NULL;
+    s_cap = 0;
+    s_count = 0;
+    s_hits = 0;
+    s_misses = 0;
+}
+
+int nv2a_hdtex_enabled(void) { return s_count != 0; }
+uint32_t nv2a_hdtex_entry_count(void) { return s_count; }
+
+static void put_le32(uint8_t b[4], uint32_t v)
+{
+    b[0] = (uint8_t)(v & 0xFFu);
+    b[1] = (uint8_t)((v >> 8) & 0xFFu);
+    b[2] = (uint8_t)((v >> 16) & 0xFFu);
+    b[3] = (uint8_t)((v >> 24) & 0xFFu);
+}
+
+void nv2a_hdtex_hash(uint32_t format, uint32_t visible_w, uint32_t height,
+                     uint32_t pal_count, uint32_t row_texels,
+                     const uint8_t *base_bytes, size_t base_size,
+                     const uint8_t *palette_bgra, size_t palette_size,
+                     uint8_t out_hash[32])
+{
+    static const uint8_t tag[8] = {'X', 'R', 'T', 'E', 'X', '0', '1', '\0'};
+    uint8_t hdr[20];
+    put_le32(hdr + 0,  format);
+    put_le32(hdr + 4,  visible_w);
+    put_le32(hdr + 8,  height);
+    put_le32(hdr + 12, pal_count);
+    put_le32(hdr + 16, row_texels);
+
+    Sha s;
+    sha_init(&s);
+    sha_update(&s, tag, sizeof tag);
+    sha_update(&s, hdr, sizeof hdr);
+    if (base_bytes && base_size)
+        sha_update(&s, base_bytes, base_size);
+    if (palette_bgra && palette_size)
+        sha_update(&s, palette_bgra, palette_size);
+    sha_final(&s, out_hash);
+}
+
+static int load_dds(const char *path, Nv2aHdTexImage *out)
+{
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return 0;
+
+    uint8_t hdr[128];
+    if (fread(hdr, 1, 128, fp) != 128 || memcmp(hdr, "DDS ", 4) != 0) {
+        fclose(fp);
+        return 0;
+    }
+
+    uint32_t dwSize, dwFlags, height, width, mips, pfFlags, fourcc;
+    memcpy(&dwSize,  hdr + 4,  4);
+    memcpy(&dwFlags, hdr + 8,  4);
+    memcpy(&height,  hdr + 12, 4);
+    memcpy(&width,   hdr + 16, 4);
+    memcpy(&mips,    hdr + 28, 4);
+    memcpy(&pfFlags, hdr + 80, 4);
+    memcpy(&fourcc,  hdr + 84, 4);
+
+    if (dwSize != 124 || !width || !height || width > 4096 || height > 4096) {
+        fclose(fp);
+        return 0;
+    }
+    if (!mips) mips = 1;
+    if (mips > 12) mips = 12;
+
+    Nv2aHdTexFormat fmt;
+    uint32_t block_bytes = 0;
+    if (fourcc == 0x31545844u)      { fmt = NV2A_HDTEX_FMT_BC1; block_bytes = 8;  } /* DXT1 */
+    else if (fourcc == 0x33545844u) { fmt = NV2A_HDTEX_FMT_BC2; block_bytes = 16; } /* DXT3 */
+    else if (fourcc == 0x35545844u) { fmt = NV2A_HDTEX_FMT_BC3; block_bytes = 16; } /* DXT5 */
+    else { fclose(fp); return 0; }
+    (void)dwFlags; (void)pfFlags;
+
+    size_t total = 0;
+    uint32_t mw = width, mh = height;
+    for (uint32_t i = 0; i < mips; i++) {
+        uint32_t bw = (mw + 3u) / 4u;
+        uint32_t bh = (mh + 3u) / 4u;
+        total += (size_t)bw * bh * block_bytes;
+        if (mw > 1) mw >>= 1;
+        if (mh > 1) mh >>= 1;
+    }
+
+    uint8_t *buf = (uint8_t *)malloc(total);
+    if (!buf || fread(buf, 1, total, fp) != total) {
+        free(buf);
+        fclose(fp);
+        return 0;
+    }
+    fclose(fp);
+
+    out->format = fmt;
+    out->width = width;
+    out->height = height;
+    out->mip_count = mips;
+    out->data = buf;
+    out->data_size = total;
+    return 1;
+}
+
+static int load_png(const char *path, Nv2aHdTexImage *out)
+{
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return 0;
+
+    png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+    if (!png) { fclose(fp); return 0; }
+    png_infop info = png_create_info_struct(png);
+    if (!info) { png_destroy_read_struct(&png, NULL, NULL); fclose(fp); return 0; }
+
+    png_bytep *rows = NULL;
+    uint8_t *buf = NULL;
+    if (setjmp(png_jmpbuf(png))) {
+        free(rows);
+        free(buf);
+        png_destroy_read_struct(&png, &info, NULL);
+        fclose(fp);
+        return 0;
+    }
+
+    png_init_io(png, fp);
+    png_read_info(png, info);
+
+    uint32_t w = png_get_image_width(png, info);
+    uint32_t h = png_get_image_height(png, info);
+    int color = png_get_color_type(png, info);
+    int depth = png_get_bit_depth(png, info);
+    if (!w || !h || w > 4096 || h > 4096) {
+        png_destroy_read_struct(&png, &info, NULL);
+        fclose(fp);
+        return 0;
+    }
+
+    if (depth == 16) png_set_strip_16(png);
+    if (color == PNG_COLOR_TYPE_PALETTE) png_set_palette_to_rgb(png);
+    if (color == PNG_COLOR_TYPE_GRAY && depth < 8) png_set_expand_gray_1_2_4_to_8(png);
+    if (png_get_valid(png, info, PNG_INFO_tRNS)) png_set_tRNS_to_alpha(png);
+    if (color == PNG_COLOR_TYPE_RGB || color == PNG_COLOR_TYPE_GRAY || color == PNG_COLOR_TYPE_PALETTE)
+        png_set_filler(png, 0xFF, PNG_FILLER_AFTER);
+    if (color == PNG_COLOR_TYPE_GRAY || color == PNG_COLOR_TYPE_GRAY_ALPHA)
+        png_set_gray_to_rgb(png);
+    png_read_update_info(png, info);
+
+    size_t sz = (size_t)w * h * 4u;
+    buf = (uint8_t *)malloc(sz);
+    rows = (png_bytep *)malloc(sizeof(png_bytep) * h);
+    if (!buf || !rows) {
+        free(rows);
+        free(buf);
+        png_destroy_read_struct(&png, &info, NULL);
+        fclose(fp);
+        return 0;
+    }
+    for (uint32_t y = 0; y < h; y++)
+        rows[y] = buf + (size_t)y * w * 4u;
+
+    png_read_image(png, rows);
+    png_read_end(png, NULL);
+    free(rows);
+    png_destroy_read_struct(&png, &info, NULL);
+    fclose(fp);
+
+    out->format = NV2A_HDTEX_FMT_RGBA8;
+    out->width = w;
+    out->height = h;
+    out->mip_count = 1;
+    out->data = buf;
+    out->data_size = sz;
+    return 1;
+}
+
+int nv2a_hdtex_load(const uint8_t hash[32], Nv2aHdTexImage *out)
+{
+    memset(out, 0, sizeof *out);
+    const char *path = table_find(hash);
+    if (!path) {
+        s_misses++;
+        return 0;
+    }
+    size_t len = strlen(path);
+    int ok = 0;
+    if (len > 4 && strcasecmp(path + len - 4, ".dds") == 0)
+        ok = load_dds(path, out);
+    else if (len > 4 && strcasecmp(path + len - 4, ".png") == 0)
+        ok = load_png(path, out);
+    if (ok) s_hits++;
+    else    s_misses++;
+    return ok;
+}
+
+void nv2a_hdtex_free_image(Nv2aHdTexImage *img)
+{
+    if (!img)
+        return;
+    free(img->data);
+    memset(img, 0, sizeof *img);
+}
