@@ -110,7 +110,7 @@ typedef struct {
     float u_vpoff[4];
     float u_aa[2];
     int32_t u_xform;
-    int32_t _pad;
+    float   u_ws_dy;
 } VsUniforms;
 
 typedef struct {
@@ -201,6 +201,15 @@ static uint32_t    s_white_off;
 
 static DkShader    s_blit_vs;
 static DkShader    s_blit_fs;
+static DkShader    s_sf_down_fs;
+static DkShader    s_sf_blur_h_fs;
+static DkShader    s_sf_blur_v_fs;
+#define SF_W 64
+#define SF_H 36
+static DkImage     s_sf_img[2];
+static DkImageView s_sf_view[2];
+static uint32_t    s_sf_desc[2];
+static int         s_sf_ready = 0;
 static DkShader    s_ovl_fs;
 static DkShader    s_fixed_vs;
 
@@ -227,6 +236,7 @@ static PadState    s_ovl_pad;
 extern float nv2a_ws_get_k(void);
 extern int   nv2a_ws_get_hud_frames(void);
 extern int   nv2a_ws_get_hud_bottom(void);
+extern int   nv2a_ws_want_side_fill(void);
 extern void  nv2a_ws_on_flip(void);
 
 static uint32_t    s_ws_st_xf[3];
@@ -574,6 +584,69 @@ static const char s_blit_fs_src[] =
     "    fragColor = vec4(texture(u_src, vUV).rgb, 1.0);\n"
     "}\n";
 
+/* Silky blurred ambient side-fill (3-pass 64x36 downsample + separable Gaussian).
+ * Matches DefJamFFNY-recomp/docs/widescreen/08-fmv-ai-pipeline.md:
+ *   scale=848:480, boxblur=24:3, eq=brightness=-0.12:saturation=0.8 */
+static const char s_sf_down_fs_src[] =
+    "#version 460\n"
+    "layout(location = 0) in vec2 vUV;\n"
+    "layout(binding = 0) uniform sampler2D u_src;\n"
+    "layout(location = 0) out vec4 fragColor;\n"
+    "void main() {\n"
+    "    vec2 base = vec2(0.125 + vUV.x * 0.75, vUV.y);\n"
+    "    vec2 step_uv = vec2(0.75 / (64.0 * 4.0), 1.0 / (36.0 * 4.0));\n"
+    "    vec3 col = vec3(0.0);\n"
+    "    for (int y = 0; y < 4; y++) {\n"
+    "        float vy = clamp(base.y + (float(y) - 1.5) * step_uv.y, 0.004, 0.996);\n"
+    "        for (int x = 0; x < 4; x++) {\n"
+    "            float vx = clamp(base.x + (float(x) - 1.5) * step_uv.x, 0.128, 0.872);\n"
+    "            col += texture(u_src, vec2(vx, vy)).rgb;\n"
+    "        }\n"
+    "    }\n"
+    "    fragColor = vec4(col * (1.0 / 16.0), 1.0);\n"
+    "}\n";
+
+static const char s_sf_blur_h_fs_src[] =
+    "#version 460\n"
+    "layout(location = 0) in vec2 vUV;\n"
+    "layout(binding = 0) uniform sampler2D u_src;\n"
+    "layout(location = 0) out vec4 fragColor;\n"
+    "void main() {\n"
+    "    const float dx = 1.5 / 64.0;\n"
+    "    vec3 col = texture(u_src, vUV).rgb * 0.227027;\n"
+    "    col += texture(u_src, vec2(clamp(vUV.x + dx * 1.0, 0.005, 0.995), vUV.y)).rgb * 0.194595;\n"
+    "    col += texture(u_src, vec2(clamp(vUV.x - dx * 1.0, 0.005, 0.995), vUV.y)).rgb * 0.194595;\n"
+    "    col += texture(u_src, vec2(clamp(vUV.x + dx * 2.0, 0.005, 0.995), vUV.y)).rgb * 0.121622;\n"
+    "    col += texture(u_src, vec2(clamp(vUV.x - dx * 2.0, 0.005, 0.995), vUV.y)).rgb * 0.121622;\n"
+    "    col += texture(u_src, vec2(clamp(vUV.x + dx * 3.0, 0.005, 0.995), vUV.y)).rgb * 0.054054;\n"
+    "    col += texture(u_src, vec2(clamp(vUV.x - dx * 3.0, 0.005, 0.995), vUV.y)).rgb * 0.054054;\n"
+    "    col += texture(u_src, vec2(clamp(vUV.x + dx * 4.0, 0.005, 0.995), vUV.y)).rgb * 0.016216;\n"
+    "    col += texture(u_src, vec2(clamp(vUV.x - dx * 4.0, 0.005, 0.995), vUV.y)).rgb * 0.016216;\n"
+    "    fragColor = vec4(col, 1.0);\n"
+    "}\n";
+
+static const char s_sf_blur_v_fs_src[] =
+    "#version 460\n"
+    "layout(location = 0) in vec2 vUV;\n"
+    "layout(binding = 0) uniform sampler2D u_src;\n"
+    "layout(location = 0) out vec4 fragColor;\n"
+    "void main() {\n"
+    "    const float dy = 1.5 / 36.0;\n"
+    "    vec3 col = texture(u_src, vUV).rgb * 0.227027;\n"
+    "    col += texture(u_src, vec2(vUV.x, clamp(vUV.y + dy * 1.0, 0.005, 0.995))).rgb * 0.194595;\n"
+    "    col += texture(u_src, vec2(vUV.x, clamp(vUV.y - dy * 1.0, 0.005, 0.995))).rgb * 0.194595;\n"
+    "    col += texture(u_src, vec2(vUV.x, clamp(vUV.y + dy * 2.0, 0.005, 0.995))).rgb * 0.121622;\n"
+    "    col += texture(u_src, vec2(vUV.x, clamp(vUV.y - dy * 2.0, 0.005, 0.995))).rgb * 0.121622;\n"
+    "    col += texture(u_src, vec2(vUV.x, clamp(vUV.y + dy * 3.0, 0.005, 0.995))).rgb * 0.054054;\n"
+    "    col += texture(u_src, vec2(vUV.x, clamp(vUV.y - dy * 3.0, 0.005, 0.995))).rgb * 0.054054;\n"
+    "    col += texture(u_src, vec2(vUV.x, clamp(vUV.y + dy * 4.0, 0.005, 0.995))).rgb * 0.016216;\n"
+    "    col += texture(u_src, vec2(vUV.x, clamp(vUV.y - dy * 4.0, 0.005, 0.995))).rgb * 0.016216;\n"
+    "    float luma = dot(col, vec3(0.299, 0.587, 0.114));\n"
+    "    col = mix(vec3(luma), col, 0.80);\n"
+    "    col = max(col - vec3(0.08), vec3(0.0)) * 0.82;\n"
+    "    fragColor = vec4(col, 1.0);\n"
+    "}\n";
+
 static const char s_ovl_fs_src[] =
     "#version 460\n"
     "layout(location = 0) in vec2 vUV;\n"
@@ -856,6 +929,33 @@ static int dk_init(void)
     if (nv2a_dk_uam_get_or_compile(0xB1170005ULL, NV2A_UAM_FRAGMENT, s_ovl_fs_src, &dksh, &sz)) {
         upload_shader_dksh(dksh, sz, &s_ovl_fs, NULL); free(dksh);
     }
+    {
+        int ok = 1;
+        ok &= nv2a_dk_uam_get_or_compile(0xB1170008ULL, NV2A_UAM_FRAGMENT, s_sf_down_fs_src, &dksh, &sz);
+        if (ok) { upload_shader_dksh(dksh, sz, &s_sf_down_fs, NULL); free(dksh); }
+        ok &= nv2a_dk_uam_get_or_compile(0xB1170009ULL, NV2A_UAM_FRAGMENT, s_sf_blur_h_fs_src, &dksh, &sz);
+        if (ok) { upload_shader_dksh(dksh, sz, &s_sf_blur_h_fs, NULL); free(dksh); }
+        ok &= nv2a_dk_uam_get_or_compile(0xB117000AULL, NV2A_UAM_FRAGMENT, s_sf_blur_v_fs_src, &dksh, &sz);
+        if (ok) { upload_shader_dksh(dksh, sz, &s_sf_blur_v_fs, NULL); free(dksh); }
+        if (ok) {
+            for (int i = 0; i < 2; i++) {
+                DkImageLayoutMaker sfm;
+                dkImageLayoutMakerDefaults(&sfm, s_dev);
+                sfm.flags = DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine;
+                sfm.format = DkImageFormat_RGBA8_Unorm;
+                sfm.dimensions[0] = SF_W; sfm.dimensions[1] = SF_H;
+                DkImageLayout sfl;
+                dkImageLayoutInitialize(&sfl, &sfm);
+                uint32_t off = img_alloc((uint32_t)dkImageLayoutGetSize(&sfl), (uint32_t)dkImageLayoutGetAlignment(&sfl));
+                if (off == UINT32_MAX) { ok = 0; break; }
+                dkImageInitialize(&s_sf_img[i], &sfl, s_img_blk, off);
+                dkImageViewDefaults(&s_sf_view[i], &s_sf_img[i]);
+                s_sf_desc[i] = s_next_tex_desc < DK_MAX_TEX_DESC ? s_next_tex_desc++ : 0;
+                dkImageDescriptorInitialize(&s_tex_descs[s_sf_desc[i]], &s_sf_view[i], false, false);
+            }
+            s_sf_ready = ok;
+        }
+    }
 
     /* FPS overlay image (128x16 RGBA8, toggled with L + R + D-Pad Down) */
     {
@@ -884,7 +984,7 @@ static int dk_init(void)
         char *buf = (char *)malloc(flen);
         snprintf(buf, flen, "%s%s", pre, fix);
         char *dk = to_dk_glsl(buf); free(buf);
-        if (nv2a_dk_uam_get_or_compile(0xF1CED003ULL, NV2A_UAM_VERTEX, dk, &dksh, &sz)) {
+        if (nv2a_dk_uam_get_or_compile(0xF1CED004ULL, NV2A_UAM_VERTEX, dk, &dksh, &sz)) {
             upload_shader_dksh(dksh, sz, &s_fixed_vs, NULL); free(dksh);
         }
         free(dk);
@@ -1400,7 +1500,7 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     /* Build vertex shader */
     DkShader *vs = &s_fixed_vs;
     if (b->xform == 2 && b->vp_program && b->vp_slots) {
-        uint64_t vhash = fnv1a_64(b->vp_program, (size_t)b->vp_slots * 16u) ^ ((uint64_t)b->vp_start << 32) ^ 0x57533137ULL;
+        uint64_t vhash = fnv1a_64(b->vp_program, (size_t)b->vp_slots * 16u) ^ ((uint64_t)b->vp_start << 32) ^ 0x57533138ULL;
         DkShader *compiled = find_shader(vhash, NV2A_UAM_VERTEX);
         if (!compiled) {
             char vsrc[65536];
@@ -1472,6 +1572,7 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     vsu->u_aa[0] = b->aa_sx ? b->aa_sx : 1.0f;
     vsu->u_aa[1] = b->aa_sy ? b->aa_sy : 1.0f;
     vsu->u_xform = (int32_t)b->xform;
+    vsu->u_ws_dy = b->ws_dy * (b->aa_sy ? b->aa_sy : 1.0f);
     dkCmdBufBindUniformBuffer(cb, DkStage_Vertex, 0, vsu_gpu, align_up(sizeof(VsUniforms), DK_UNIFORM_BUF_ALIGNMENT));
 
     if (b->xform == 2) {
@@ -1769,29 +1870,86 @@ static void dk_flip(void)
     nv2a_ws_on_flip();
     if (s_last_rt >= 0 && s_rts[s_last_rt].used) {
         int wide = (nv2a_ws_get_k() < 0.999f) || xbox_video_widescreen() || (getenv("RECOMP_WIDESCREEN") && *getenv("RECOMP_WIDESCREEN") == '1');
-        float dst_w = wide ? (float)DK_SCREEN_W : ((float)DK_SCREEN_H * 4.0f / 3.0f);
-        float dst_x = ((float)DK_SCREEN_W - dst_w) * 0.5f;
-        DkViewport vp = { dst_x, 0.0f, dst_w, (float)DK_SCREEN_H, 0.0f, 1.0f };
-        DkScissor sc = { (uint32_t)dst_x, 0, (uint32_t)dst_w, DK_SCREEN_H };
-        dkCmdBufSetViewports(cb, 0, &vp, 1);
-        dkCmdBufSetScissors(cb, 0, &sc, 1);
-
-        dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
-        const DkShader *sh[2] = { &s_blit_vs, &s_blit_fs };
-        dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh, 2);
-        DkResHandle h = dkMakeTextureHandle(s_rts[s_last_rt].desc_idx, sampler_index_for(3, 3));
-        dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &h, 1);
+        int do_sf = wide && s_sf_ready && nv2a_ws_want_side_fill();
         DkRasterizerState rs; dkRasterizerStateDefaults(&rs);
         rs.cullMode = DkFace_None;
-        dkCmdBufBindRasterizerState(cb, &rs);
         DkDepthStencilState dss; dkDepthStencilStateDefaults(&dss);
         dss.depthTestEnable = false; dss.depthWriteEnable = false;
-        dkCmdBufBindDepthStencilState(cb, &dss);
         DkColorState cs; dkColorStateDefaults(&cs);
-        dkCmdBufBindColorState(cb, &cs);
         DkColorWriteState cws; dkColorWriteStateDefaults(&cws);
+        dkCmdBufBindRasterizerState(cb, &rs);
+        dkCmdBufBindDepthStencilState(cb, &dss);
+        dkCmdBufBindColorState(cb, &cs);
         dkCmdBufBindColorWriteState(cb, &cws);
-        dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+
+        if (do_sf) {
+            DkViewport svp = { 0.0f, 0.0f, (float)SF_W, (float)SF_H, 0.0f, 1.0f };
+            DkScissor  ssc = { 0, 0, SF_W, SF_H };
+            const DkImageView *sf0 = &s_sf_view[0], *sf1 = &s_sf_view[1];
+            DkResHandle hs;
+
+            /* Pass 1: 4x4 box downsample of 4:3 content -> 64x36 ping */
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+            dkCmdBufBindRenderTargets(cb, &sf0, 1, NULL);
+            dkCmdBufSetViewports(cb, 0, &svp, 1);
+            dkCmdBufSetScissors(cb, 0, &ssc, 1);
+            const DkShader *sh_dn[2] = { &s_blit_vs, &s_sf_down_fs };
+            dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh_dn, 2);
+            hs = dkMakeTextureHandle(s_rts[s_last_rt].desc_idx, sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &hs, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+
+            /* Pass 2: Horizontal 9-tap Gaussian -> 64x36 pong */
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+            dkCmdBufBindRenderTargets(cb, &sf1, 1, NULL);
+            const DkShader *sh_h[2] = { &s_blit_vs, &s_sf_blur_h_fs };
+            dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh_h, 2);
+            hs = dkMakeTextureHandle(s_sf_desc[0], sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &hs, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+
+            /* Pass 3: Vertical 9-tap Gaussian + eq(brightness, sat) -> 64x36 ping */
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+            dkCmdBufBindRenderTargets(cb, &sf0, 1, NULL);
+            const DkShader *sh_v[2] = { &s_blit_vs, &s_sf_blur_v_fs };
+            dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh_v, 2);
+            hs = dkMakeTextureHandle(s_sf_desc[1], sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &hs, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+
+            /* Restore main swapchain target and composite blurred sides + sharp 4:3 center */
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+            dkCmdBufBindRenderTargets(cb, &fbv, 1, NULL);
+            DkViewport vp = { 0.0f, 0.0f, (float)DK_SCREEN_W, (float)DK_SCREEN_H, 0.0f, 1.0f };
+            DkScissor  sc_full = { 0, 0, DK_SCREEN_W, DK_SCREEN_H };
+            DkScissor  sc_43   = { (uint32_t)(DK_SCREEN_W / 8), 0, (uint32_t)(DK_SCREEN_W * 3 / 4), DK_SCREEN_H };
+            dkCmdBufSetViewports(cb, 0, &vp, 1);
+            dkCmdBufSetScissors(cb, 0, &sc_full, 1);
+            const DkShader *sh[2] = { &s_blit_vs, &s_blit_fs };
+            dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh, 2);
+            hs = dkMakeTextureHandle(s_sf_desc[0], sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &hs, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+
+            dkCmdBufSetScissors(cb, 0, &sc_43, 1);
+            hs = dkMakeTextureHandle(s_rts[s_last_rt].desc_idx, sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &hs, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+        } else {
+            float dst_w = wide ? (float)DK_SCREEN_W : ((float)DK_SCREEN_H * 4.0f / 3.0f);
+            float dst_x = ((float)DK_SCREEN_W - dst_w) * 0.5f;
+            DkViewport vp = { dst_x, 0.0f, dst_w, (float)DK_SCREEN_H, 0.0f, 1.0f };
+            DkScissor sc = { (uint32_t)dst_x, 0, (uint32_t)dst_w, DK_SCREEN_H };
+            dkCmdBufSetViewports(cb, 0, &vp, 1);
+            dkCmdBufSetScissors(cb, 0, &sc, 1);
+
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+            const DkShader *sh[2] = { &s_blit_vs, &s_blit_fs };
+            dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh, 2);
+            DkResHandle h = dkMakeTextureHandle(s_rts[s_last_rt].desc_idx, sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &h, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+        }
     }
 
     /* FPS overlay (toggle: L + R + D-Pad Down) */
@@ -1907,8 +2065,9 @@ static void dk_flip(void)
                     s_last_rt >= 0 ? s_rts[s_last_rt].h : 0,
                     s_diag_flip_rt_changes, s_diag_max_draws_frame, s_diag_clears_tot,
                     s_diag_tex_uploads, s_diag_tex_hits);
-            fprintf(stderr, "[WS-STAT] k=%.3f hud=%d/%d xf=%u/%u/%u cls=N:%u/C:%u/L:%u/R:%u rtq=%u\n",
+            fprintf(stderr, "[WS-STAT] k=%.3f hud=%d/%d sf=%d xf=%u/%u/%u cls=N:%u/C:%u/L:%u/R:%u rtq=%u\n",
                     nv2a_ws_get_k(), nv2a_ws_get_hud_frames(), nv2a_ws_get_hud_bottom(),
+                    nv2a_ws_want_side_fill(),
                     s_ws_st_xf[0], s_ws_st_xf[1], s_ws_st_xf[2],
                     s_ws_st_cls[0], s_ws_st_cls[1], s_ws_st_cls[2], s_ws_st_cls[3],
                     s_ws_st_rt_quad);

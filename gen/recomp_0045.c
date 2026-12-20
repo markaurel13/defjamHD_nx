@@ -5732,6 +5732,7 @@ void sub_001810B0(void)
     ebp = g_seh_ebp; /* fpo_leaf: inherit caller's frame */
 
 loc_001810B0: ;
+    { extern void ws_apt_load_begin(uint32_t name); ws_apt_load_begin(MEM32(esp + 8)); }
     ecx = MEM32(0x3B38E4);
     edx = MEM32(ecx);
     _fb = (uint32_t)(0x100) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */

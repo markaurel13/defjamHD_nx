@@ -3404,6 +3404,7 @@ void sub_00056F50(void)
     (void)_fa; (void)_fb; (void)_fas; (void)_fbs;
 
 loc_00056F50: ;
+    { extern void ws_apt_load_done(uint32_t apt); ws_apt_load_done(MEM32(esp + 8)); }
     eax = MEM32(esp + 4);
     eax = MEM32(eax);
     _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0) & 0xFFFFFFFFu;

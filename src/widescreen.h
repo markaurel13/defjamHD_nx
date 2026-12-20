@@ -29,7 +29,9 @@ float ws_k(void);        /* (4/3) / aspect (0.75 at 16:9), or 1 when disabled */
 /* Hor+ horizontal FOV expansion matching vertical extent of `from` at `to`. */
 float ws_widen_fov(float fov_deg, float from, float to, float cap);
 
-/* Guest hooks called from gen/ (recomp_0001.c, recomp_0014.c, recomp_0015.c, recomp_0016.c). */
+/* Guest hooks called from gen/ (recomp_0001.c, recomp_0011.c, recomp_0014.c, recomp_0015.c, recomp_0016.c, recomp_0045.c). */
+void ws_apt_load_begin(uint32_t name);
+void ws_apt_load_done(uint32_t apt);
 void ws_view_params(uint32_t vp, uint32_t mode, uint32_t out_fov,
                     uint32_t out_aspect, uint32_t out_y, uint32_t out_height);
 void ws_view_rect_enter(uint32_t esp);
@@ -37,10 +39,11 @@ void ws_fight_step(void);
 void ws_match_update(uint32_t match_obj);
 void ws_fight_tick(void);
 
-/* Renderer configuration hooks (implemented in xboxrecomp/src/nv2a_dk/nv2a_dk.c). */
+/* Renderer configuration hooks (implemented in xboxrecomp/src/nv2a_dk/nv2a_dk.c and nv2a_pb_exec.c). */
 void nv2a_ws_configure(float k, float hud_reach);
 void nv2a_ws_hud_heartbeat(int bottom_rows);
 void nv2a_ws_set_left_tag(float y_offset);
+void nv2a_ws_set_side_fill(int on);
 
 #ifdef __cplusplus
 }

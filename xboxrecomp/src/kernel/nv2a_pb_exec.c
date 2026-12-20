@@ -3256,6 +3256,12 @@ static float s_ws_hud_reach = 1.0f;
 static float s_ws_left_tag = 0.0f;
 static int   s_ws_hud_frames = 0;
 static int   s_ws_hud_bottom = 0;
+static int   s_ws_side_fill_enabled = 1;
+static int   s_ws_frame_has_3d = 0;
+static int   s_ws_frame_has_2d_pic = 0;
+static int   s_ws_last_side_fill = 0;
+static int   s_ws_left_in_box = 1;
+static int   s_ws_left_agree = 0;
 
 void nv2a_ws_configure(float k, float hud_reach)
 {
@@ -3274,8 +3280,33 @@ void nv2a_ws_set_left_tag(float y_offset)
     s_ws_left_tag = y_offset;
 }
 
+void nv2a_ws_set_side_fill(int on)
+{
+    s_ws_side_fill_enabled = on ? 1 : 0;
+    s_ws_left_in_box = s_ws_side_fill_enabled;
+    s_ws_left_agree = 0;
+}
+
+int nv2a_ws_want_side_fill(void)
+{
+    return s_ws_last_side_fill;
+}
+
 void nv2a_ws_on_flip(void)
 {
+    int want_fill = (s_ws_k < 0.999f) && s_ws_side_fill_enabled &&
+                    (s_ws_hud_frames == 0) && !s_ws_frame_has_3d && s_ws_frame_has_2d_pic;
+    s_ws_last_side_fill = want_fill;
+    if (want_fill != s_ws_left_in_box) {
+        if (++s_ws_left_agree >= 8) {
+            s_ws_left_in_box = want_fill;
+            s_ws_left_agree = 0;
+        }
+    } else {
+        s_ws_left_agree = 0;
+    }
+    s_ws_frame_has_3d = 0;
+    s_ws_frame_has_2d_pic = 0;
     if (s_ws_hud_frames > 0)
         s_ws_hud_frames--;
 }
@@ -3387,7 +3418,9 @@ static void raw_batch(void)
     rb.vp_const_gen = s_vp.const_gen ? s_vp.const_gen : 1;
     rb.ws_mode = 0;
     rb.ws_dy = 0.0f;
-    if (s_ws_k < 0.999f && nv > 0 && (rb.xform == 2 || rb.xform == 0)) {
+    if (s_ws_k < 0.999f && nv > 0 && rb.xform == 1) {
+        s_ws_frame_has_3d = 1;
+    } else if (s_ws_k < 0.999f && nv > 0 && (rb.xform == 2 || rb.xform == 0)) {
         float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
         int is_2d = 1;
         for (i = 0; i < nv; i++) {
@@ -3414,7 +3447,9 @@ static void raw_batch(void)
             if (py < y0) y0 = py;
             if (py > y1) y1 = py;
         }
-        if (is_2d) {
+        if (!is_2d) {
+            s_ws_frame_has_3d = 1;
+        } else {
             uint32_t sp = s_reg[0x1E60u / 4];
             uint32_t fmt0 = s_reg[0x1B04u / 4];
             uint32_t ctl0 = s_reg[0x1B0Cu / 4];
@@ -3431,9 +3466,9 @@ static void raw_batch(void)
             uint32_t blend_src = s_reg[0x0344u / 4];
             uint32_t blend_dst = s_reg[0x0348u / 4];
             int is_mul_vignette = (blend_en != 0u && blend_src == 0x0306u && blend_dst == 0u);
-            if (s_ws_left_tag > 0.0f && y0 >= s_ws_left_tag - 1024.0f && y0 <= s_ws_left_tag + 1024.0f) {
-                rb.ws_mode = 2; /* LEFT */
+            if (s_ws_left_tag > 0.0f && y0 >= s_ws_left_tag - 256.0f && y0 < s_ws_left_tag + 768.0f) {
                 rb.ws_dy = -s_ws_left_tag;
+                rb.ws_mode = s_ws_left_in_box ? 1 : 2; /* CENTER over side fill, LEFT edge otherwise */
             } else if (x0 <= 2.0f && x1 >= 638.0f && y0 <= 2.0f && y1 >= 478.0f &&
                        (s_ws_hud_frames > 0 || is_mul_vignette || !tex0_active || (tw0 <= 32u && th0 <= 32u))) {
                 rb.ws_mode = 0; /* STRETCH full-screen fill / vignette (fight + cinematics) */
@@ -3449,6 +3484,7 @@ static void raw_batch(void)
                 rb.ws_mode = (top || bot) ? ((x1 <= 300.0f) ? 2 : 3) : 1;
             } else {
                 rb.ws_mode = 1; /* CENTER */
+                s_ws_frame_has_2d_pic = 1;
             }
         }
     }

@@ -277,6 +277,7 @@ static const char s_vk_prelude[] =
     "    vec4 u_vpoff;\n"
     "    vec2 u_aa;\n"
     "    int u_xform;\n"
+    "    float u_ws_dy;\n"
     "};\n"
     /* Transform constants, 192 per instance: an instanced draw (nv2a_vk.c)
      * repeats one mesh with each instance's own set. NV2A_VK_INSTANCES. */
@@ -310,6 +311,7 @@ static const char s_vk_prelude[] =
      * (walls in hood view turned transparent, objects showed through them). */
     "vec4 nv2a_clip(vec3 sw, float w) {\n"
     "    float z = sw.z * u_surf.z;\n"
+    "    sw.y += u_ws_dy * w;\n"
     "    if (w > 0.0) sw.xy = (trunc(sw.xy / w * 16.0) / 16.0) * w;\n"
     "    return vec4(sw.x * u_surf.x + u_surf.w * w, sw.y * u_surf.y - w,\n"
     "                w > 0.0 ? clamp(z, 0.0, w) : z, w);\n"
