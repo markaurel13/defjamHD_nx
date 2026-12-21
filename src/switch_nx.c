@@ -948,9 +948,19 @@ static struct {
     { "DEFJAM_MEM_MHZ", "memory", PcvModule_EMC, PcvModuleId_EMC,    1600000000u },
 };
 static int s_clk_rst = -1;                 /* 1 clkrst, 0 pcv, -1 not up */
+static int s_apm_up;
+static u32 s_apm_old_cfg, s_apm_target_cfg;
 static volatile int s_clk_stop;
 static Thread s_clk_thread;
 static int s_clk_thread_up;
+
+static u32 clk_apm_cfg_for_gpu_mhz(u32 mhz)
+{
+    if (mhz == 307) return 0x00020003u; /* Cpu1020MhzGpu307MhzEmc1331Mhz */
+    if (mhz == 384) return 0x00020004u; /* Cpu1020MhzGpu384MhzEmc1331Mhz */
+    if (mhz == 460) return 0x92220008u; /* Cpu1020MhzGpu460MhzEmc1331Mhz */
+    return 0;
+}
 
 static Result clk_get(int i, u32 *hz)
 {
@@ -982,14 +992,21 @@ static u32 clk_pick(int i, u32 want)
 static void clk_restore(void)
 {
     int i;
-    if (s_clk_rst < 0)
-        return;
     s_clk_stop = 1;
     if (s_clk_thread_up) {
         threadWaitForExit(&s_clk_thread);
         threadClose(&s_clk_thread);
         s_clk_thread_up = 0;
     }
+    if (s_apm_up) {
+        if (s_apm_target_cfg && s_apm_old_cfg)
+            apmSetPerformanceConfiguration(ApmPerformanceMode_Normal, s_apm_old_cfg);
+        s_apm_target_cfg = 0;
+        apmExit();
+        s_apm_up = 0;
+    }
+    if (s_clk_rst < 0)
+        return;
     for (i = 0; i < 3; i++)
         if (s_clk[i].set_hz && s_clk[i].old_hz)
             clk_set(i, s_clk[i].old_hz);
@@ -1011,6 +1028,18 @@ static void clk_keeper(void *arg)
         svcSleepThread(1000000000ull);
         if (s_clk_stop || appletGetFocusState() != AppletFocusState_InFocus)
             continue;
+        if (s_apm_up && s_apm_target_cfg) {
+            u32 cfg = 0;
+            if (R_SUCCEEDED(apmGetPerformanceConfiguration(ApmPerformanceMode_Normal, &cfg))
+                && cfg != s_apm_target_cfg) {
+                Result rc = apmSetPerformanceConfiguration(ApmPerformanceMode_Normal, s_apm_target_cfg);
+                if (logged++ < 8)
+                    printf("[clock] apm normal cfg was reset to 0x%08X, back to 0x%08X (rc=0x%X)\n",
+                           cfg, s_apm_target_cfg, rc);
+            }
+        }
+        if (s_clk_rst < 0)
+            continue;
         for (int i = 0; i < 3; i++) {
             u32 hz = 0;
             if (!s_clk[i].set_hz || R_FAILED(clk_get(i, &hz)) || hz == s_clk[i].set_hz)
@@ -1026,6 +1055,8 @@ static void clk_keeper(void *arg)
 static void clk_apply(void)
 {
     int i, any = 0;
+    u32 apm_cfg = 0;
+    int gpu_via_apm = 0;
     for (i = 0; i < 3; i++) {
         const char *e = getenv(s_clk[i].env);
         double mhz = e ? atof(e) : 0;
@@ -1036,6 +1067,44 @@ static void clk_apply(void)
     }
     if (!any)
         return;
+
+    /* Prefer the official Horizon OS APM performance configuration for stock
+     * handheld GPU profiles (307/384/460 MHz). Setting clkrst directly causes
+     * Horizon OS to reset the GPU back to 307 MHz every second. */
+    if (!s_clk[0].want_hz && !s_clk[2].want_hz && s_clk[1].want_hz) {
+        u32 gpu_mhz = (s_clk[1].want_hz + 500000u) / 1000000u;
+        apm_cfg = clk_apm_cfg_for_gpu_mhz(gpu_mhz);
+        if (apm_cfg) {
+            Result rc = apmInitialize();
+            if (R_SUCCEEDED(rc)) {
+                u32 now_cfg = 0;
+                s_apm_up = 1;
+                apmGetPerformanceConfiguration(ApmPerformanceMode_Normal, &s_apm_old_cfg);
+                rc = apmSetPerformanceConfiguration(ApmPerformanceMode_Normal, apm_cfg);
+                apmGetPerformanceConfiguration(ApmPerformanceMode_Normal, &now_cfg);
+                printf("[clock] apm normal cfg 0x%08X -> 0x%08X (now 0x%08X, rc=0x%X)\n",
+                       s_apm_old_cfg, apm_cfg, now_cfg, rc);
+                if (R_SUCCEEDED(rc)) {
+                    s_apm_target_cfg = apm_cfg;
+                    gpu_via_apm = 1;
+                } else {
+                    apmExit();
+                    s_apm_up = 0;
+                }
+            } else {
+                printf("[clock] apmInitialize failed (0x%X), falling back to clkrst/pcv\n", rc);
+            }
+        }
+    }
+
+    if (gpu_via_apm) {
+        atexit(clk_restore);
+        if (R_SUCCEEDED(threadCreate(&s_clk_thread, clk_keeper, NULL, NULL, 0x4000, 0x3F, -2))
+            && R_SUCCEEDED(threadStart(&s_clk_thread)))
+            s_clk_thread_up = 1;
+        return;
+    }
+
     if (hosversionAtLeast(8, 0, 0) && R_SUCCEEDED(clkrstInitialize()))
         s_clk_rst = 1;
     else if (R_SUCCEEDED(pcvInitialize()))

@@ -36,6 +36,18 @@ typedef struct {
     size_t   data_size;
 } Nv2aHdTexImage;
 
+typedef struct {
+    int32_t offset;   /* integer source texels relative to anchor origin */
+    int     is_inner; /* 1 if "inner:<path>" (replaces anchor center in widescreen) */
+    char   *path;     /* resolved full path on sdmc: */
+} Nv2aHdWideSlab;
+
+typedef struct {
+    int                   is_stretch; /* 1 if "= stretch" */
+    uint32_t              slab_count;
+    const Nv2aHdWideSlab *slabs;
+} Nv2aHdWideInfo;
+
 /* Initialize pack scanner from mods directory (respects RECOMP_TEXTURE_ROOT,
  * RECOMP_TEXTURE_PACKS, DEFJAM_TEXTURE_PACKS, or auto-discovers all packs
  * under default_root). */
@@ -45,6 +57,10 @@ void nv2a_hdtex_shutdown(void);
 /* Nonzero when at least one HD texture entry is loaded in the manifest map. */
 int nv2a_hdtex_enabled(void);
 uint32_t nv2a_hdtex_entry_count(void);
+uint32_t nv2a_hdtex_wide_count(void);
+void nv2a_hdtex_stats(uint32_t *out_fighters, uint32_t *out_portraits,
+                      uint32_t *out_tex, uint32_t *out_ui,
+                      uint32_t *out_other, uint32_t *out_misses);
 
 /* Compute the exact DefJamFFNY-recomp XRTEX01 SHA-256 identity (32 raw bytes).
  *   SHA256("XRTEX01\0" || LE32(format) || LE32(w) || LE32(h) ||
@@ -59,7 +75,11 @@ void nv2a_hdtex_hash(uint32_t format, uint32_t visible_w, uint32_t height,
 /* Look up a texture hash in the loaded manifests and decode it (DDS preferred,
  * else PNG). Returns 1 and fills *out on hit, 0 on miss or decode error. */
 int nv2a_hdtex_load(const uint8_t hash[32], Nv2aHdTexImage *out);
+int nv2a_hdtex_load_path(const char *path, Nv2aHdTexImage *out);
 void nv2a_hdtex_free_image(Nv2aHdTexImage *img);
+
+/* Look up [wide] metadata (stretch or side/inner slabs) for an XRTEX01 hash. */
+const Nv2aHdWideInfo *nv2a_hdtex_get_wide(const uint8_t hash[32]);
 
 #ifdef __cplusplus
 }

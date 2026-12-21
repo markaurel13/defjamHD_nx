@@ -26,11 +26,36 @@ typedef struct {
     int     used;
 } HdEntry;
 
+typedef struct {
+    uint8_t         hash[32];
+    Nv2aHdWideInfo  info;
+    Nv2aHdWideSlab *slabs;
+    int             used;
+} WideEntry;
+
 static HdEntry *s_table;
 static uint32_t s_cap;
 static uint32_t s_count;
+static WideEntry *s_wtable;
+static uint32_t   s_wcap;
+static uint32_t   s_wcount;
 static uint32_t s_hits;
 static uint32_t s_misses;
+static uint32_t s_hits_fighters;
+static uint32_t s_hits_portraits;
+static uint32_t s_hits_tex;
+static uint32_t s_hits_ui;
+static uint32_t s_hits_other;
+
+static void record_pack_hit(const char *path)
+{
+    if (!path) { s_hits_other++; return; }
+    if (strstr(path, "hd-fighters"))              s_hits_fighters++;
+    else if (strstr(path, "hd-fighter-portraits")) s_hits_portraits++;
+    else if (strstr(path, "hd-textures-"))        s_hits_tex++;
+    else if (strstr(path, "menu-ui-hd-wide"))     s_hits_ui++;
+    else                                          s_hits_other++;
+}
 
 static uint64_t hash_slot(const uint8_t h[32])
 {
@@ -130,13 +155,78 @@ static void trim(char *s)
         s[--len] = '\0';
 }
 
-static int file_exists(const char *path)
+static void wide_free_entry(WideEntry *e)
 {
-    FILE *fp = fopen(path, "rb");
-    if (!fp)
-        return 0;
-    fclose(fp);
-    return 1;
+    if (!e) return;
+    for (uint32_t i = 0; i < e->info.slab_count; i++)
+        free(e->slabs[i].path);
+    free(e->slabs);
+    e->slabs = NULL;
+    e->info.slabs = NULL;
+    e->info.slab_count = 0;
+    e->info.is_stretch = 0;
+}
+
+static void wtable_grow(void)
+{
+    uint32_t new_cap = s_wcap ? s_wcap * 2u : 256u;
+    WideEntry *nt = (WideEntry *)calloc(new_cap, sizeof(*nt));
+    if (!nt)
+        return;
+    for (uint32_t i = 0; i < s_wcap; i++) {
+        if (!s_wtable[i].used)
+            continue;
+        uint32_t idx = (uint32_t)(hash_slot(s_wtable[i].hash) & (new_cap - 1u));
+        while (nt[idx].used)
+            idx = (idx + 1u) & (new_cap - 1u);
+        nt[idx] = s_wtable[i];
+    }
+    free(s_wtable);
+    s_wtable = nt;
+    s_wcap = new_cap;
+}
+
+static void wtable_put(const uint8_t h[32], int is_stretch, Nv2aHdWideSlab *slabs, uint32_t slab_count)
+{
+    if (!s_wcap || s_wcount * 2u >= s_wcap)
+        wtable_grow();
+    if (!s_wcap) {
+        for (uint32_t i = 0; i < slab_count; i++) free(slabs[i].path);
+        free(slabs);
+        return;
+    }
+    uint32_t idx = (uint32_t)(hash_slot(h) & (s_wcap - 1u));
+    while (s_wtable[idx].used) {
+        if (memcmp(s_wtable[idx].hash, h, 32) == 0) {
+            wide_free_entry(&s_wtable[idx]);
+            s_wtable[idx].info.is_stretch = is_stretch;
+            s_wtable[idx].info.slab_count = slab_count;
+            s_wtable[idx].info.slabs = slabs;
+            s_wtable[idx].slabs = slabs;
+            return;
+        }
+        idx = (idx + 1u) & (s_wcap - 1u);
+    }
+    memcpy(s_wtable[idx].hash, h, 32);
+    s_wtable[idx].info.is_stretch = is_stretch;
+    s_wtable[idx].info.slab_count = slab_count;
+    s_wtable[idx].info.slabs = slabs;
+    s_wtable[idx].slabs = slabs;
+    s_wtable[idx].used = 1;
+    s_wcount++;
+}
+
+const Nv2aHdWideInfo *nv2a_hdtex_get_wide(const uint8_t h[32])
+{
+    if (!s_wcap || !s_wcount)
+        return NULL;
+    uint32_t idx = (uint32_t)(hash_slot(h) & (s_wcap - 1u));
+    while (s_wtable[idx].used) {
+        if (memcmp(s_wtable[idx].hash, h, 32) == 0)
+            return &s_wtable[idx].info;
+        idx = (idx + 1u) & (s_wcap - 1u);
+    }
+    return NULL;
 }
 
 static void load_manifest(const char *pack_dir)
@@ -147,9 +237,9 @@ static void load_manifest(const char *pack_dir)
     if (!fp)
         return;
 
-    char line[1024];
-    int in_textures = 0;
-    uint32_t added = 0;
+    char line[2048];
+    int section = 0; /* 0 = other, 1 = [textures], 2 = [wide] */
+    uint32_t added = 0, wadded = 0;
     while (fgets(line, sizeof line, fp)) {
         trim(line);
         char *p = line;
@@ -157,10 +247,12 @@ static void load_manifest(const char *pack_dir)
         if (!*p || *p == '#' || *p == ';')
             continue;
         if (*p == '[') {
-            in_textures = (strcmp(p, "[textures]") == 0);
+            if (strcmp(p, "[textures]") == 0)  section = 1;
+            else if (strcmp(p, "[wide]") == 0) section = 2;
+            else                               section = 0;
             continue;
         }
-        if (!in_textures)
+        if (!section)
             continue;
         char *eq = strchr(p, '=');
         if (!eq)
@@ -172,32 +264,79 @@ static void load_manifest(const char *pack_dir)
         trim(val);
 
         uint8_t hash[32];
-        if (strlen(p) != 64 || !parse_hex32(p, hash) || !safe_rel_path(val))
+        if (strlen(p) != 64 || !parse_hex32(p, hash))
             continue;
 
-        char full[768];
-        snprintf(full, sizeof full, "%s/%s", pack_dir, val);
-
-        /* Prefer pre-converted .dds sibling beside .png for zero-decode Maxwell BC sampling */
-        size_t flen = strlen(full);
-        if (flen > 4 && strcasecmp(full + flen - 4, ".png") == 0) {
-            char dds_path[768];
-            memcpy(dds_path, full, flen - 4);
-            strcpy(dds_path + flen - 4, ".dds");
-            if (file_exists(dds_path)) {
-                table_put(hash, dds_path);
-                added++;
+        if (section == 1) {
+            if (!safe_rel_path(val))
                 continue;
-            }
-        }
-        if (file_exists(full)) {
+            char full[768];
+            snprintf(full, sizeof full, "%s/%s", pack_dir, val);
+            /* Defer file existence checks until actual load time to avoid
+             * tens of thousands of synchronous SD/FAT32 fopen() scans at boot. */
             table_put(hash, full);
             added++;
+        } else if (section == 2) {
+            if (strcasecmp(val, "stretch") == 0) {
+                wtable_put(hash, 1, NULL, 0);
+                wadded++;
+            } else {
+                Nv2aHdWideSlab tmp[32];
+                uint32_t n = 0;
+                char *tok = strtok(val, ";");
+                while (tok && n < 32u) {
+                    while (*tok == ' ' || *tok == '\t') tok++;
+                    trim(tok);
+                    char *colon = strchr(tok, ':');
+                    if (colon) {
+                        *colon = '\0';
+                        char *rp = colon + 1;
+                        trim(tok);
+                        while (*rp == ' ' || *rp == '\t') rp++;
+                        trim(rp);
+                        if (safe_rel_path(rp)) {
+                            int is_inner = 0;
+                            int32_t off = 0;
+                            int valid = 0;
+                            if (strcasecmp(tok, "inner") == 0) {
+                                is_inner = 1;
+                                valid = 1;
+                            } else {
+                                char *end = NULL;
+                                long v = strtol(tok, &end, 10);
+                                if (end && end != tok && *end == '\0') {
+                                    off = (int32_t)v;
+                                    valid = 1;
+                                }
+                            }
+                            if (valid) {
+                                char full[768];
+                                snprintf(full, sizeof full, "%s/%s", pack_dir, rp);
+                                tmp[n].offset = off;
+                                tmp[n].is_inner = is_inner;
+                                tmp[n].path = strdup(full);
+                                if (tmp[n].path) n++;
+                            }
+                        }
+                    }
+                    tok = strtok(NULL, ";");
+                }
+                if (n > 0) {
+                    Nv2aHdWideSlab *slabs = (Nv2aHdWideSlab *)malloc(n * sizeof(*slabs));
+                    if (slabs) {
+                        memcpy(slabs, tmp, n * sizeof(*slabs));
+                        wtable_put(hash, 0, slabs, n);
+                        wadded++;
+                    } else {
+                        for (uint32_t i = 0; i < n; i++) free(tmp[i].path);
+                    }
+                }
+            }
         }
     }
     fclose(fp);
-    if (added)
-        fprintf(stderr, "[hdtex] loaded %u entries from %s\n", added, mpath);
+    if (added || wadded)
+        fprintf(stderr, "[hdtex] loaded %u entries (%u wide) from %s\n", added, wadded, mpath);
 }
 
 void nv2a_hdtex_init(const char *default_root)
@@ -249,8 +388,9 @@ void nv2a_hdtex_init(const char *default_root)
         }
     }
 
-    if (s_count)
-        fprintf(stderr, "[hdtex] ready: %u unique HD textures indexed from %s\n", s_count, root);
+    if (s_count || s_wcount)
+        fprintf(stderr, "[hdtex] ready: %u unique HD textures (%u wide rules) indexed from %s\n",
+                s_count, s_wcount, root);
 }
 
 void nv2a_hdtex_shutdown(void)
@@ -263,12 +403,32 @@ void nv2a_hdtex_shutdown(void)
     s_table = NULL;
     s_cap = 0;
     s_count = 0;
+    for (uint32_t i = 0; i < s_wcap; i++)
+        if (s_wtable[i].used)
+            wide_free_entry(&s_wtable[i]);
+    free(s_wtable);
+    s_wtable = NULL;
+    s_wcap = 0;
+    s_wcount = 0;
     s_hits = 0;
     s_misses = 0;
+    s_hits_fighters = s_hits_portraits = s_hits_tex = s_hits_ui = s_hits_other = 0;
 }
 
-int nv2a_hdtex_enabled(void) { return s_count != 0; }
+int nv2a_hdtex_enabled(void) { return s_count != 0 || s_wcount != 0; }
 uint32_t nv2a_hdtex_entry_count(void) { return s_count; }
+uint32_t nv2a_hdtex_wide_count(void) { return s_wcount; }
+void nv2a_hdtex_stats(uint32_t *out_fighters, uint32_t *out_portraits,
+                      uint32_t *out_tex, uint32_t *out_ui,
+                      uint32_t *out_other, uint32_t *out_misses)
+{
+    if (out_fighters)  *out_fighters  = s_hits_fighters;
+    if (out_portraits) *out_portraits = s_hits_portraits;
+    if (out_tex)       *out_tex       = s_hits_tex;
+    if (out_ui)        *out_ui        = s_hits_ui;
+    if (out_other)     *out_other     = s_hits_other;
+    if (out_misses)    *out_misses    = s_misses;
+}
 
 static void put_le32(uint8_t b[4], uint32_t v)
 {
@@ -438,6 +598,29 @@ static int load_png(const char *path, Nv2aHdTexImage *out)
     return 1;
 }
 
+int nv2a_hdtex_load_path(const char *path, Nv2aHdTexImage *out)
+{
+    memset(out, 0, sizeof *out);
+    if (!path || !*path)
+        return 0;
+    size_t len = strlen(path);
+    int ok = 0;
+    if (len > 4 && strcasecmp(path + len - 4, ".dds") == 0) {
+        ok = load_dds(path, out);
+    } else if (len > 4 && strcasecmp(path + len - 4, ".png") == 0) {
+        /* Prefer pre-converted .dds sibling lazily at load time */
+        char dds_path[768];
+        if (len < sizeof(dds_path)) {
+            memcpy(dds_path, path, len - 4);
+            strcpy(dds_path + len - 4, ".dds");
+            ok = load_dds(dds_path, out);
+        }
+        if (!ok)
+            ok = load_png(path, out);
+    }
+    return ok;
+}
+
 int nv2a_hdtex_load(const uint8_t hash[32], Nv2aHdTexImage *out)
 {
     memset(out, 0, sizeof *out);
@@ -446,14 +629,21 @@ int nv2a_hdtex_load(const uint8_t hash[32], Nv2aHdTexImage *out)
         s_misses++;
         return 0;
     }
-    size_t len = strlen(path);
-    int ok = 0;
-    if (len > 4 && strcasecmp(path + len - 4, ".dds") == 0)
-        ok = load_dds(path, out);
-    else if (len > 4 && strcasecmp(path + len - 4, ".png") == 0)
-        ok = load_png(path, out);
-    if (ok) s_hits++;
-    else    s_misses++;
+    int ok = nv2a_hdtex_load_path(path, out);
+    if (ok) {
+        s_hits++;
+        record_pack_hit(path);
+        if (strstr(path, "hd-fighters")) {
+            static uint32_t s_flog = 0;
+            if (s_flog < 16) {
+                s_flog++;
+                fprintf(stderr, "[hdtex] FIGHTER HIT #%u: %ux%u mips=%u fmt=%d (%s)\n",
+                        s_flog, out->width, out->height, out->mip_count, (int)out->format, path);
+            }
+        }
+    } else {
+        s_misses++;
+    }
     return ok;
 }
 

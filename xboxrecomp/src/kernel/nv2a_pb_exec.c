@@ -3258,6 +3258,7 @@ static int   s_ws_hud_frames = 0;
 static int   s_ws_hud_bottom = 0;
 static int   s_ws_side_fill_enabled = 1;
 static int   s_ws_frame_has_3d = 0;
+static int   s_ws_frame_has_wide = 0;
 static int   s_ws_frame_has_2d_pic = 0;
 static int   s_ws_last_side_fill = 0;
 static int   s_ws_left_in_box = 1;
@@ -3292,10 +3293,16 @@ int nv2a_ws_want_side_fill(void)
     return s_ws_last_side_fill;
 }
 
+void nv2a_ws_note_wide(void)
+{
+    s_ws_frame_has_wide = 1;
+}
+
 void nv2a_ws_on_flip(void)
 {
     int want_fill = (s_ws_k < 0.999f) && s_ws_side_fill_enabled &&
-                    (s_ws_hud_frames == 0) && !s_ws_frame_has_3d && s_ws_frame_has_2d_pic;
+                    (s_ws_hud_frames == 0) && !s_ws_frame_has_3d &&
+                    !s_ws_frame_has_wide && s_ws_frame_has_2d_pic;
     s_ws_last_side_fill = want_fill;
     if (want_fill != s_ws_left_in_box) {
         if (++s_ws_left_agree >= 8) {
@@ -3306,6 +3313,7 @@ void nv2a_ws_on_flip(void)
         s_ws_left_agree = 0;
     }
     s_ws_frame_has_3d = 0;
+    s_ws_frame_has_wide = 0;
     s_ws_frame_has_2d_pic = 0;
     if (s_ws_hud_frames > 0)
         s_ws_hud_frames--;
@@ -3355,6 +3363,12 @@ static void raw_batch(void)
         if (s_gpu.attr[a].size && s_gpu.attr[a].stride)
             present |= (uint16_t)(1u << a);
     memset(&rb, 0, sizeof rb);
+#ifdef __SWITCH__
+    static uint64_t s_pb_t_attr = 0, s_pb_t_ws = 0, s_pb_t_raw = 0, s_pb_t0 = 0;
+    static uint32_t s_pb_draws = 0, s_pb_vpruns = 0;
+    uint64_t _pb0;
+    __asm__ __volatile__("mrs %0, cntpct_el0" : "=r"(_pb0));
+#endif
     if (raw_direct_on())
         direct = raw_direct_attrs(&rb, present, lo, nv);
     if (direct) {
@@ -3381,6 +3395,11 @@ static void raw_batch(void)
     }
     for (i = 0; i < s_gpu.idx_count; i++)
         s_raw_idx[i] = s_gpu.idx[i] - lo;
+#ifdef __SWITCH__
+    uint64_t _pb1;
+    __asm__ __volatile__("mrs %0, cntpct_el0" : "=r"(_pb1));
+    s_pb_t_attr += (_pb1 - _pb0);
+#endif
 
     rb.prim = s_gpu.prim;
     rb.vertex_count = nv;
@@ -3427,6 +3446,9 @@ static void raw_batch(void)
             float px, py, pz, pw;
             if (rb.xform == 2) {
                 VpOut o;
+#ifdef __SWITCH__
+                s_pb_vpruns++;
+#endif
                 vp_run((float (*)[4])(s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4), &o);
                 if (!o.ok) { is_2d = 0; break; }
                 px = o.pos[0]; py = o.pos[1]; pz = o.pos[2]; pw = o.pos[3];
@@ -3490,6 +3512,22 @@ static void raw_batch(void)
     }
     if (nv2a_raw_batch_hook)
         nv2a_raw_batch_hook(&rb, s_raw_attrs);
+#ifdef __SWITCH__
+    uint64_t _pb2;
+    __asm__ __volatile__("mrs %0, cntpct_el0" : "=r"(_pb2));
+    s_pb_t_ws += (_pb2 - _pb1);
+    s_pb_t_raw += (_pb2 - _pb0);
+    s_pb_draws++;
+    if (!s_pb_t0) s_pb_t0 = _pb2;
+    else if (_pb2 - s_pb_t0 >= 192000000ULL) {
+        fprintf(stderr, "[PB-PROF] draws=%u attr=%.0fms ws=%.0fms raw_tot=%.0fms vp_runs=%u\n",
+                s_pb_draws, s_pb_t_attr / 19200.0, s_pb_t_ws / 19200.0,
+                s_pb_t_raw / 19200.0, s_pb_vpruns);
+        s_pb_t_attr = s_pb_t_ws = s_pb_t_raw = 0;
+        s_pb_draws = s_pb_vpruns = 0;
+        s_pb_t0 = _pb2;
+    }
+#endif
     s_backend->draw_raw(&rb);
     s_gpu.tris_drawn += s_gpu.idx_count / 3;
     s_gpu.drawn_offset = s_gpu.color_offset;
