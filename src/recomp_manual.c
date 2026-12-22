@@ -24,6 +24,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#ifdef __SWITCH__
+#include <switch/kernel/svc.h>
+#endif
 
 /* The generated register model (g_eax/g_esp are thread-local there) and the
  * XBOX_PTR/MEM32 accessors; the register names below are its macros. */
@@ -101,12 +104,173 @@ void sub_002016B0(void) { crt_memmove(); }
 extern uint64_t xbox_ReadTimeStampCounter(void);
 extern void sub_00216410_gen(void);
 
+/* ── Frame clock phase lock (upstream DefJamFFNY-recomp PR #143 / issue #140) ──
+ *
+ * The game's 60 Hz frame clock (0x003A0178, callback 0x000D7EA0) queues one
+ * simulation record per tick on the Xbox TSC clock. The main loop's step gate
+ * (sub_000D75E0) drains 0..4 queued records before each rendered frame.
+ * When the frame clock and the Switch's 60 Hz VSync drift in phase, ticks land
+ * near the gate's boundary and alternate between 0 and 2 steps per frame
+ * (0, 2, 0, 2...) -- fighters jump like 30 fps even at a locked 60.0 fps.
+ *
+ * Steer each FRAME_CLOCK_CB tick by at most +/-1% of a period toward mid-frame
+ * between consecutive first checks of the gate, and apply the same shift to
+ * the title's stored delay (clock + 0x1A90) so it preserves the phase. */
+#define FRAME_CLOCK_OBJ 0x003A0178u
+#define FRAME_CLOCK_CB  0x000D7EA0u
+
+static int64_t  s_fc_check = 0;       /* TSC of gate's latest first check */
+static int64_t  s_fc_frame = 0;       /* smoothed 2-frame mean between first checks */
+static int64_t  s_fc_d[2] = {0, 0};   /* smoothed even/odd frame durations */
+static int64_t  s_fc_d_cur = 0;       /* expected duration of the current frame */
+static unsigned s_fc_parity = 0;      /* alternates 0/1 on each frame */
+static unsigned s_fc_calls = 0;       /* gate calls since latest first check */
+static unsigned s_fc_hist[4] = {0};
+static unsigned s_fc_pairs = 0, s_fc_frames = 0, s_fc_prev_steps = 1;
+static int64_t  s_fc_shift = 0;
+static int64_t  s_fc_cb_tsc = 0;       /* TSC of latest FRAME_CLOCK_CB fire */
+static int64_t  s_fc_seen_cb_tsc = 0;  /* latest s_fc_cb_tsc accounted for */
+
+extern int xbox_gil_suspend(void);
+extern void xbox_gil_resume(int depth);
+extern void recomp_spin_yield(void);
+
+static int fc_lock_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_FRAME_CLOCK_LOCK");
+        on = (!e || !*e || *e != '0') ? 1 : 0;
+    }
+    return on;
+}
+
+static int fc_trace_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_FRAME_CLOCK_TRACE");
+        on = (e && *e == '1') ? 1 : 0;
+    }
+    return on;
+}
+
+void sub_000D75E0_enter(uint32_t ecx_val)
+{
+    s_fc_calls++;
+    if (!ecx_val)
+        return;
+
+    int64_t cb_t = __atomic_load_n(&s_fc_cb_tsc, __ATOMIC_ACQUIRE);
+    if (MEM32(ecx_val + 0x1A5C) != 0) {
+        if (MEM32(ecx_val + 0x17CC) != 0 && cb_t > s_fc_seen_cb_tsc)
+            s_fc_seen_cb_tsc = cb_t;
+        return;
+    }
+
+    if (fc_lock_on() && MEM32(ecx_val + 0x17CC) == 0 && cb_t > s_fc_seen_cb_tsc) {
+        int64_t t0 = (int64_t)xbox_ReadTimeStampCounter();
+        int64_t deadline = t0 + 1833333LL; /* 2.5 ms max */
+        while (MEM32(ecx_val + 0x17CC) == 0 && (int64_t)xbox_ReadTimeStampCounter() < deadline) {
+            int d_gil = xbox_gil_suspend();
+#ifdef __SWITCH__
+            svcSleepThread(50000);
+#else
+            recomp_spin_yield();
+#endif
+            xbox_gil_resume(d_gil);
+        }
+    }
+    if (cb_t > s_fc_seen_cb_tsc)
+        s_fc_seen_cb_tsc = cb_t;
+
+    int64_t now = (int64_t)xbox_ReadTimeStampCounter();
+    int64_t prev = __atomic_load_n(&s_fc_check, __ATOMIC_RELAXED);
+    if (prev && now > prev) {
+        int64_t d = now - prev;
+        if (d < 12222222LL * 3LL) { /* a frame (<50 ms), not a pause */
+            s_fc_d[s_fc_parity] = s_fc_d[s_fc_parity]
+                ? (s_fc_d[s_fc_parity] + (d - s_fc_d[s_fc_parity]) / 8)
+                : d;
+            s_fc_parity ^= 1;
+            int64_t d0 = s_fc_d[0], d1 = s_fc_d[1];
+            int64_t nf = (d0 && d1) ? ((d0 + d1) / 2) : d;
+            int64_t dcur = s_fc_d[s_fc_parity] ? s_fc_d[s_fc_parity] : nf;
+            __atomic_store_n(&s_fc_frame, nf, __ATOMIC_RELAXED);
+            __atomic_store_n(&s_fc_d_cur, dcur, __ATOMIC_RELAXED);
+        }
+    }
+    __atomic_store_n(&s_fc_check, now, __ATOMIC_RELEASE);
+
+    unsigned steps = (s_fc_calls >= 2) ? (s_fc_calls - 2) : 0;
+    s_fc_calls = 1;
+    if (!fc_trace_on() || !prev)
+        return;
+
+    s_fc_hist[steps < 3 ? steps : 3]++;
+    if ((steps == 0 && s_fc_prev_steps == 2) || (steps == 2 && s_fc_prev_steps == 0))
+        s_fc_pairs++;
+    s_fc_prev_steps = steps;
+    if (++s_fc_frames >= 600) {
+        int64_t f = __atomic_load_n(&s_fc_frame, __ATOMIC_RELAXED);
+        if (f > 733333LL * 5LL) {
+            fprintf(stderr, "[FRAMECLOCK] %u frames: steps 0:%u 1:%u 2:%u 3+:%u, 0/2 alternations %u;"
+                            " frame %.3f ms, lock %s, steering %+.3f ms\n",
+                    s_fc_frames, s_fc_hist[0], s_fc_hist[1], s_fc_hist[2], s_fc_hist[3], s_fc_pairs,
+                    (double)f / 733333.333, fc_lock_on() ? "on" : "off",
+                    (double)s_fc_shift / 733333.333);
+        }
+        memset(s_fc_hist, 0, sizeof s_fc_hist);
+        s_fc_pairs = s_fc_frames = 0;
+        s_fc_shift = 0;
+    }
+}
+
+static int64_t fc_steer(uint64_t target, uint64_t now)
+{
+    uint32_t clock = MEM32(FRAME_CLOCK_OBJ);
+    int64_t check = __atomic_load_n(&s_fc_check, __ATOMIC_ACQUIRE);
+    int64_t frame = __atomic_load_n(&s_fc_frame, __ATOMIC_RELAXED);
+    int64_t d_cur = __atomic_load_n(&s_fc_d_cur, __ATOMIC_RELAXED);
+    if (!clock || !check || frame <= 0)
+        return 0;
+
+    int64_t period = (int64_t)(((uint64_t)MEM32(clock + 0x1A84) << 32) | MEM32(clock + 0x1A80));
+    if (period <= 0 || frame < period - period / 7 || frame > period + period / 7)
+        return 0; /* not running at the clock's rate */
+    if ((int64_t)now - check > 3 * frame)
+        return 0; /* the loop is not taking steps now */
+
+    /* Parity-aware target: center the tick in the current frame (even/odd)
+     * minus ~0.55 ms (400000 TSC ticks) to compensate for measured PTIMER
+     * wakeup latency, so both short and long frames stay centered. */
+    int64_t ideal = (d_cur > 0 ? d_cur : frame) / 2 - 400000LL;
+    if (ideal < frame / 10)       ideal = frame / 10;
+    if (ideal > frame * 9 / 10)   ideal = frame * 9 / 10;
+    int64_t err = ((int64_t)target - (check + ideal)) % frame;
+    if (err < 0) err += frame;
+    if (err >= frame / 2) err -= frame;
+    int64_t shift = -err / 4;
+    if (shift > period / 50)  shift = period / 50;
+    if (shift < -period / 50) shift = -period / 50;
+    if (!shift)
+        return 0;
+
+    uint64_t stored = ((uint64_t)MEM32(clock + 0x1A94) << 32) | MEM32(clock + 0x1A90);
+    stored += (uint64_t)shift;
+    MEM32(clock + 0x1A90) = (uint32_t)stored;
+    MEM32(clock + 0x1A94) = (uint32_t)(stored >> 32);
+    s_fc_shift += shift;
+    return shift;
+}
+
 void sub_00216410(void)
 {
     uint64_t want = (uint64_t)MEM32(esp + 4) | ((uint64_t)MEM32(esp + 8) << 32);
     /* 1 ms ahead: D3D reads the TSC again after this, and the guest lock
      * can change hands in between -- a 5.6 us margin was still refused. */
-    uint64_t soon = xbox_ReadTimeStampCounter() + 733333;
+    uint64_t now = xbox_ReadTimeStampCounter();
+    uint64_t soon = now + 733333;
 
     static int trace = -1;
     static unsigned n;
@@ -114,6 +278,17 @@ void sub_00216410(void)
 
     if (trace < 0)
         trace = getenv("DEFJAM_TIMER_TRACE") && *getenv("DEFJAM_TIMER_TRACE") == '1';
+    if (cb == FRAME_CLOCK_CB) {
+        __atomic_store_n(&s_fc_cb_tsc, (int64_t)now, __ATOMIC_RELEASE);
+        if (fc_lock_on()) {
+            int64_t sh = fc_steer(want, now);
+            if (sh != 0) {
+                want += (uint64_t)sh;
+                MEM32(esp + 4) = (uint32_t)want;
+                MEM32(esp + 8) = (uint32_t)(want >> 32);
+            }
+        }
+    }
     if (cb && want < soon) {
         MEM32(esp + 4) = (uint32_t)soon;
         MEM32(esp + 8) = (uint32_t)(soon >> 32);
@@ -121,7 +296,7 @@ void sub_00216410(void)
     sub_00216410_gen();
     if (trace && n++ < 200)
         fprintf(stderr, "[timer] SetTimerCallback(%llu ticks %s, cb %08X) -> %08X\n",
-                (unsigned long long)(want - (soon - 733333)),
+                (unsigned long long)(want - now),
                 want < soon ? "LATE" : "ahead", cb, eax);
 }
 
@@ -262,8 +437,6 @@ void sub_0021DCB0(void)
 extern uint8_t xbox_KfRaiseIrql(uint8_t irql);
 extern void xbox_KfLowerIrql(uint8_t irql);
 extern uint8_t xbox_CurrentIrql(void);
-extern int xbox_gil_suspend(void);
-extern void xbox_gil_resume(int depth);
 extern void xbox_Nv2aVblankTaken(void);
 
 static uint8_t d3d_isr_enter(void)

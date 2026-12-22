@@ -15012,6 +15012,8 @@ void sub_000D75E0(void)
     ebp = g_ebp;  /* frameless: caller's frame */
     RECOMP_PREEMPT();
     uint32_t g_eax = recomp_leaf_ld_eax(); uint32_t g_ecx = recomp_leaf_ld_ecx(); uint32_t g_esi = recomp_leaf_ld_esi(); uint32_t g_edi = recomp_leaf_ld_edi(); uint32_t g_esp = recomp_leaf_ld_esp(); /* registers in locals */
+    extern void sub_000D75E0_enter(uint32_t ecx_val);
+    sub_000D75E0_enter(g_ecx);
     int _flags = 0; /* fallback flag var */
     uint32_t _fa = 0, _fb = 0;
     int32_t _fas = 0, _fbs = 0;
