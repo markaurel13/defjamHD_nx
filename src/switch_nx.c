@@ -20,6 +20,7 @@
 #include <fcntl.h>
 #include <malloc.h>
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,7 +34,9 @@
 #define DEFJAM_SWITCH_DIR "sdmc:/switch/defjamx"
 
 extern ptrdiff_t g_xbox_mem_offset;
+extern char __start__[];
 void print_guest_state(void);
+void print_guest_state_cb(void (*emit)(const char *s, void *ctx), void *ctx);
 
 static int s_nxlink = -1;
 static u64 s_t0;
@@ -1423,32 +1426,166 @@ void switch_shutdown(void)
     socketExit();
 }
 
-/* libnx calls this for any CPU exception in the application. Print what we
- * can, then let the process die so the log's last lines are the report. */
+/* libnx calls this for any CPU exception in the application. Write a complete
+ * crash report directly into defjamx_log.txt without touching stdio or
+ * s_log_lock (the faulting thread may hold them), then fsync + close so the
+ * report always survives on the SD card without needing Atmosphère crash logs. */
 alignas(16) u8 __nx_exception_stack[0x4000];
 u64 __nx_exception_stack_size = sizeof(__nx_exception_stack);
 
 extern __thread uint32_t g_fs_base;
 
+static volatile int s_in_crash;
+
+static const char *exc_desc_name(u32 desc)
+{
+    switch (desc) {
+    case ThreadExceptionDesc_InstructionAbort: return "InstructionAbort";
+    case ThreadExceptionDesc_MisalignedPC:     return "MisalignedPC";
+    case ThreadExceptionDesc_MisalignedSP:     return "MisalignedSP";
+    case ThreadExceptionDesc_SError:           return "SError";
+    case ThreadExceptionDesc_BadSVC:           return "BadSVC";
+    case ThreadExceptionDesc_Trap:             return "Trap";
+    case ThreadExceptionDesc_Other:            return "Other/DataAbort";
+    default:                                   return "Unknown";
+    }
+}
+
+static void crash_write_raw(int fd, const char *s, size_t n)
+{
+    size_t off = 0;
+    while (fd >= 0 && off < n) {
+        ssize_t w = write(fd, s + off, n - off);
+        if (w <= 0)
+            break;
+        off += (size_t)w;
+    }
+}
+
+static void crash_emit_str(const char *s, void *ctx)
+{
+    int fd = *(int *)ctx;
+    crash_write_raw(fd, s, strlen(s));
+}
+
+static void crash_printf(int fd, const char *fmt, ...)
+{
+    char buf[384];
+    va_list ap;
+    int n;
+    va_start(ap, fmt);
+    n = vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    if (n > 0) {
+        if ((size_t)n >= sizeof buf)
+            n = (int)sizeof buf - 1;
+        crash_write_raw(fd, buf, (size_t)n);
+    }
+}
+
 void __libnx_exception_handler(ThreadExceptionDump *ctx)
 {
-    const uint8_t *mem = (const uint8_t *)g_xbox_mem_offset;
-    uint32_t fs = g_fs_base;
-    uint32_t fs4 = 0, tib4 = 0, tidx = 0;
-    if (mem) {
-        memcpy(&fs4,  mem + fs + 4, 4);
-        memcpy(&tib4, mem + 0x4004, 4);
-        memcpy(&tidx, mem + 0x3CC8A8, 4);
+    int fd;
+    int opened_here = 0;
+    uintptr_t base = (uintptr_t)__start__;
+    u64 ms;
+
+    if (__atomic_exchange_n(&s_in_crash, 1, __ATOMIC_SEQ_CST)) {
+        /* Second fault (re-entrant) or another thread faulting at the same time. */
+        svcExitProcess();
+        return;
     }
-    fprintf(stderr, "[CRASH] exception %u at PC=0x%lx far=0x%lx (guest VA 0x%08X)\n",
-            ctx->error_desc, (unsigned long)ctx->pc.x, (unsigned long)ctx->far.x,
-            (uint32_t)(ctx->far.x - (uintptr_t)g_xbox_mem_offset));
-    fprintf(stderr, "  lr=0x%lx sp=0x%lx  (switch_boot at %p: subtract to get an ELF address)\n",
-            (unsigned long)ctx->lr.x, (unsigned long)ctx->sp.x, (void *)switch_boot);
-    fprintf(stderr, "  diag: g_fs_base=0x%08X fs[4]=0x%08X tib[4]=0x%08X tls_idx=%d (0x%08X)\n",
-            fs, fs4, tib4, (int32_t)tidx, tidx);
-    print_guest_state();
-    log_flush(0);
+
+    fd = s_log_fd;
+    s_log_fd = -1; /* stop log_flusher from racing with close() */
+    if (fd >= 0) {
+        /* Drain any pending buffered lines directly, without taking s_log_lock. */
+        size_t len = s_log_len;
+        if (s_log_buf && len > 0 && len <= LOG_CAP)
+            crash_write_raw(fd, s_log_buf, len);
+        s_log_len = 0;
+    } else {
+        fd = open(DEFJAM_SWITCH_DIR "/defjamx_log.txt",
+                  O_WRONLY | O_CREAT | O_APPEND, 0644);
+        opened_here = (fd >= 0);
+    }
+
+    if (fd >= 0) {
+        ms = armTicksToNs(armGetSystemTick() - s_t0) / 1000000ull;
+        crash_printf(fd, "\n==================== [CRASH] ====================\n");
+        crash_printf(fd, "[%4llu.%03llu] exception 0x%x (%s) esr=0x%08X pstate=0x%08X\n",
+                     (unsigned long long)(ms / 1000), (unsigned long long)(ms % 1000),
+                     ctx->error_desc, exc_desc_name(ctx->error_desc),
+                     ctx->esr, ctx->pstate);
+        crash_printf(fd, "  base=__start__=%p (switch_boot=%p)\n",
+                     (void *)base, (void *)switch_boot);
+        crash_printf(fd, "  PC =0x%016lx (off=0x%lx)\n",
+                     (unsigned long)ctx->pc.x,
+                     (unsigned long)(ctx->pc.x - base));
+        crash_printf(fd, "  LR =0x%016lx (off=0x%lx)\n",
+                     (unsigned long)ctx->lr.x,
+                     (unsigned long)(ctx->lr.x - base));
+        crash_printf(fd, "  SP =0x%016lx FP=0x%016lx\n",
+                     (unsigned long)ctx->sp.x, (unsigned long)ctx->fp.x);
+        crash_printf(fd, "  FAR=0x%016lx (guest VA 0x%08X)\n",
+                     (unsigned long)ctx->far.x,
+                     (uint32_t)(ctx->far.x - (uintptr_t)g_xbox_mem_offset));
+
+        /* General-purpose registers x0..x28 */
+        for (int i = 0; i < 29; i += 4) {
+            int j;
+            crash_printf(fd, " ");
+            for (j = i; j < i + 4 && j < 29; j++) {
+                crash_printf(fd, " x%-2d=%016lx", j, (unsigned long)ctx->cpu_gprs[j].x);
+            }
+            crash_printf(fd, "\n");
+        }
+
+        /* Guest TIB/TLS diagnostics (bounds-checked to avoid double fault). */
+        {
+            const uint8_t *mem = (const uint8_t *)g_xbox_mem_offset;
+            uint32_t fs = g_fs_base;
+            uint32_t fs4 = 0, tib4 = 0, tidx = 0;
+            if (mem) {
+                if (fs <= 0x04000000u - 8u)
+                    memcpy(&fs4, mem + fs + 4, 4);
+                memcpy(&tib4, mem + 0x4004, 4);
+                memcpy(&tidx, mem + 0x3CC8A8, 4);
+            }
+            crash_printf(fd, "  diag: g_fs_base=0x%08X fs[4]=0x%08X tib[4]=0x%08X tls_idx=%d (0x%08X)\n",
+                         fs, fs4, tib4, (int32_t)tidx, tidx);
+        }
+
+        /* Host ARM64 frame-pointer backtrace. */
+        crash_printf(fd, "  host bt:\n");
+        {
+            uintptr_t sp = (uintptr_t)ctx->sp.x;
+            uintptr_t fp = (uintptr_t)ctx->fp.x;
+            for (int depth = 0; depth < 32; depth++) {
+                uintptr_t next_fp, ret_lr;
+                if (!fp || (fp & 0xFu) != 0 || fp < sp || fp > sp + 0x100000u)
+                    break;
+                next_fp = ((const uintptr_t *)fp)[0];
+                ret_lr  = ((const uintptr_t *)fp)[1];
+                if (!ret_lr)
+                    break;
+                crash_printf(fd, "    #%-2d 0x%016lx (off=0x%lx)\n",
+                             depth, (unsigned long)ret_lr, (unsigned long)(ret_lr - base));
+                if (next_fp <= fp)
+                    break;
+                fp = next_fp;
+            }
+        }
+
+        /* Safe lock-free guest state + guest return-address stack. */
+        print_guest_state_cb(crash_emit_str, &fd);
+
+        crash_printf(fd, "================== [END CRASH] ==================\n");
+        fsync(fd);
+        close(fd);
+        (void)opened_here;
+    }
+
     svcExitProcess();
 }
 #endif

@@ -34650,9 +34650,13 @@ loc_001CFFA0: ;
     if (CMP_A(_fa, _fb)) goto loc_001CFDAE; /* ja: above (unsigned >) */
 
 loc_001CFFA9: ;
-    { uint32_t _jt = MEM32(eax * 4 + 0x1D01DC); /* switch: 4 entries, 2 targets */
+    { uint32_t _jt = MEM32(eax * 4 + 0x1D01DC); /* switch: 11 entries, 6 targets (patched from 4/2) */
     if (_jt == 0x001CFFB0u) goto loc_001CFFB0;
     if (_jt == 0x001CFFE3u) goto loc_001CFFE3;
+    if (_jt == 0x001D002Au) goto loc_001D002A;
+    if (_jt == 0x001D0074u) goto loc_001D0074;
+    if (_jt == 0x001D00EFu) goto loc_001D00EF;
+    if (_jt == 0x001D016Au) goto loc_001D016A;
     g_seh_ebp = ebp; recomp_fp_top_st(g_fp_top); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ITAIL(_jt); g_eax = recomp_leaf_ld_eax(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); g_fp_top = recomp_fp_top_ld(); { recomp_fp_top_st(g_fp_top); { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } } }
 
 loc_001CFFB0: ;
@@ -35263,6 +35267,22 @@ loc_001D015D: ;
     esp = esp + 0x1C;
     _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
     esp += 4; { recomp_fp_top_st(g_fp_top); { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } } /* ret */
+
+loc_001D016A: ;
+    /* Missing switch case 10 (0x001D016A..0x001D01A4) recovered from default.xbe */
+    MEM32(esp + 0x14) = 0;
+    eax = MEM32(esp + 0x14);
+    MEM32(esp + 0x20) = eax;
+    eax = esp + 0x20;
+    PUSH32(esp, eax);
+    MEM32(esp + 0x1C) = 0;
+    ecx = MEM32(esp + 0x1C);
+    MEM32(esp + 0x20) = 0;
+    edx = MEM32(esp + 0x20);
+    PUSH32(esp, esi);
+    MEM32(esp + 0x2C) = ecx;
+    MEM32(esp + 0x30) = edx;
+    PUSH32(esp, 0x001D01A5u); recomp_fp_top_st(g_fp_top); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x001BBC40u, sub_001BBC40); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); g_fp_top = recomp_fp_top_ld(); /* call 0x001BBC40 */
 
     MEMF(esp + 0x40) = (float)fp_top(); fp_pop(); /* fstp */
     ecx = MEM32(esp + 0x40);

@@ -86,6 +86,66 @@ extern void xbox_path_init(const char *game_dir, const char *save_dir);
 /* What the guest was doing: its registers and the return addresses on its
  * stack. This is the useful half of any crash report -- the host PC names a
  * generated sub_XXXXXXXX at best, the guest stack names the whole chain. */
+void print_guest_state_cb(void (*emit)(const char *s, void *ctx), void *ctx)
+{
+    char buf[256];
+    snprintf(buf, sizeof buf, "  guest: eax=%08X ecx=%08X edx=%08X ebx=%08X\n",
+             g_eax, g_ecx, g_edx, g_ebx);
+    emit(buf, ctx);
+    snprintf(buf, sizeof buf, "         esi=%08X edi=%08X esp=%08X\n",
+             g_esi, g_edi, g_esp);
+    emit(buf, ctx);
+
+    if (g_xbox_mem_offset && g_esp >= 0x10000u && g_esp < 0x04000000u) {
+        uint32_t sp_limit = XBOX_STACK_BASE + XBOX_STACK_SIZE;
+        if (!(g_esp >= XBOX_STACK_BASE && g_esp < sp_limit)) {
+            /* Secondary thread stack: bounded by g_fs_base (TIB sits at top of stack)
+             * or at most 4 KiB above g_esp. */
+            if (g_fs_base > g_esp && g_fs_base - g_esp <= 0x40000u)
+                sp_limit = g_fs_base;
+            else
+                sp_limit = g_esp + 0x800u;
+        }
+        const uint32_t *sp =
+            (const uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp);
+        int shown = 0, i;
+        int n = snprintf(buf, sizeof buf, "  guest stack raw [esp+0..28]:");
+        for (i = 0; i < 8 && g_esp + (uint32_t)i * 4u < sp_limit && n > 0 && (size_t)n < sizeof buf; i++)
+            n += snprintf(buf + n, sizeof buf - (size_t)n, " %08X", sp[i]);
+        if (n > 0 && (size_t)n < sizeof buf - 1) {
+            buf[n++] = '\n';
+            buf[n] = '\0';
+        }
+        emit(buf, ctx);
+        emit("  guest stack (return addresses, innermost first):\n", ctx);
+        for (i = 0; i < 512 && shown < 24; i++) {
+            uint32_t v;
+            if (g_esp + (uint32_t)i * 4u + 4u > sp_limit)
+                break;
+            v = sp[i];
+            if (v > g_xbox_code_lo && v < g_xbox_code_hi) {
+                snprintf(buf, sizeof buf, "    [esp+%-4d] 0x%08X\n", i * 4, v);
+                emit(buf, ctx);
+                shown++;
+            }
+        }
+        if (shown == 0)
+            emit("    (no code addresses found)\n", ctx);
+    }
+    /* Indirect-call ring buffer (last 16 guest icall targets) */
+    {
+        uint32_t idx = g_icall_trace_idx;
+        int n = snprintf(buf, sizeof buf, "  icall trace (oldest->newest):");
+        for (int k = 0; k < 16 && n > 0 && (size_t)n < sizeof buf; k++)
+            n += snprintf(buf + n, sizeof buf - (size_t)n, " %08X", g_icall_trace[(idx + k) & 15]);
+        if (n > 0 && (size_t)n < sizeof buf - 1) {
+            buf[n++] = '\n';
+            buf[n] = '\0';
+        }
+        emit(buf, ctx);
+    }
+}
+
 void print_guest_state(void)
 {
     fprintf(stderr, "  guest: eax=%08X ecx=%08X edx=%08X ebx=%08X\n",
