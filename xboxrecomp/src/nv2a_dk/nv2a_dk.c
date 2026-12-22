@@ -1729,10 +1729,14 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
         }
     }
 
-    /* Generate alpha-weighted box mipmaps for original RGBA8 textures (fixes UI/text aliasing) */
+    /* Generate alpha-weighted box mipmaps for static original RGBA8 textures
+     * (fixes UI/text aliasing). Skip for dynamic/streaming textures updated
+     * in-place (reuse_slot >= 0, e.g. .mad video frames) and ALWAYS compute
+     * mip levels in CPU-cached RAM before one sequential copy to CpuUncached
+     * stg_cpu (reading back from CpuUncached costs 200+ cycles/byte!). */
     uint32_t gen_mips = up_mips;
     uint32_t total_up_sz = up_sz;
-    if (!is_hd && dkfmt == DkImageFormat_RGBA8_Unorm && up_mips == 1 && up_ptr &&
+    if (reuse_slot < 0 && !is_hd && dkfmt == DkImageFormat_RGBA8_Unorm && up_mips == 1 && up_ptr &&
         up_w >= 8u && up_h >= 8u && up_w <= 2048u && up_h <= 2048u) {
         uint32_t mw = up_w, mh = up_h;
         size_t tot = (size_t)mw * mh * 4u;
@@ -1755,48 +1759,57 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
         nv2a_hdtex_free_image(&hd);
         return 0;
     }
-    memcpy(stg_cpu, up_ptr, up_sz);
-    free(tmp_buf);
-    nv2a_hdtex_free_image(&hd);
 
     if (gen_mips > 1u && up_mips == 1u) {
-        const uint8_t *src = (const uint8_t *)stg_cpu;
-        uint8_t *dst = (uint8_t *)stg_cpu + up_sz;
-        uint32_t sw = up_w, sh = up_h;
-        for (uint32_t m = 1u; m < gen_mips; m++) {
-            uint32_t dw = sw >> 1, dh = sh >> 1;
-            for (uint32_t y = 0; y < dh; y++) {
-                const uint8_t *r0 = src + (size_t)(y * 2u) * sw * 4u;
-                const uint8_t *r1 = r0 + (size_t)sw * 4u;
-                uint8_t *o = dst + (size_t)y * dw * 4u;
-                for (uint32_t x = 0; x < dw; x++) {
-                    const uint8_t *p0 = r0 + x * 8u;
-                    const uint8_t *p1 = p0 + 4u;
-                    const uint8_t *p2 = r1 + x * 8u;
-                    const uint8_t *p3 = p2 + 4u;
-                    uint32_t a0 = p0[3], a1 = p1[3], a2 = p2[3], a3 = p3[3];
-                    uint32_t asum = a0 + a1 + a2 + a3;
-                    if (asum > 0u) {
-                        o[0] = (uint8_t)((p0[0]*a0 + p1[0]*a1 + p2[0]*a2 + p3[0]*a3 + (asum >> 1)) / asum);
-                        o[1] = (uint8_t)((p0[1]*a0 + p1[1]*a1 + p2[1]*a2 + p3[1]*a3 + (asum >> 1)) / asum);
-                        o[2] = (uint8_t)((p0[2]*a0 + p1[2]*a1 + p2[2]*a2 + p3[2]*a3 + (asum >> 1)) / asum);
-                        o[3] = (uint8_t)((asum + 2u) >> 2);
-                    } else {
-                        o[0] = (uint8_t)((p0[0] + p1[0] + p2[0] + p3[0] + 2u) >> 2);
-                        o[1] = (uint8_t)((p0[1] + p1[1] + p2[1] + p3[1] + 2u) >> 2);
-                        o[2] = (uint8_t)((p0[2] + p1[2] + p2[2] + p3[2] + 2u) >> 2);
-                        o[3] = 0u;
+        uint8_t *mip_buf = (uint8_t *)malloc(total_up_sz);
+        if (mip_buf) {
+            memcpy(mip_buf, up_ptr, up_sz);
+            const uint8_t *src = mip_buf;
+            uint8_t *dst = mip_buf + up_sz;
+            uint32_t sw = up_w, sh = up_h;
+            for (uint32_t m = 1u; m < gen_mips; m++) {
+                uint32_t dw = sw >> 1, dh = sh >> 1;
+                for (uint32_t y = 0; y < dh; y++) {
+                    const uint8_t *r0 = src + (size_t)(y * 2u) * sw * 4u;
+                    const uint8_t *r1 = r0 + (size_t)sw * 4u;
+                    uint8_t *o = dst + (size_t)y * dw * 4u;
+                    for (uint32_t x = 0; x < dw; x++) {
+                        const uint8_t *p0 = r0 + x * 8u;
+                        const uint8_t *p1 = p0 + 4u;
+                        const uint8_t *p2 = r1 + x * 8u;
+                        const uint8_t *p3 = p2 + 4u;
+                        uint32_t a0 = p0[3], a1 = p1[3], a2 = p2[3], a3 = p3[3];
+                        uint32_t asum = a0 + a1 + a2 + a3;
+                        if (asum > 0u) {
+                            o[0] = (uint8_t)((p0[0]*a0 + p1[0]*a1 + p2[0]*a2 + p3[0]*a3 + (asum >> 1)) / asum);
+                            o[1] = (uint8_t)((p0[1]*a0 + p1[1]*a1 + p2[1]*a2 + p3[1]*a3 + (asum >> 1)) / asum);
+                            o[2] = (uint8_t)((p0[2]*a0 + p1[2]*a1 + p2[2]*a2 + p3[2]*a3 + (asum >> 1)) / asum);
+                            o[3] = (uint8_t)((asum + 2u) >> 2);
+                        } else {
+                            o[0] = (uint8_t)((p0[0] + p1[0] + p2[0] + p3[0] + 2u) >> 2);
+                            o[1] = (uint8_t)((p0[1] + p1[1] + p2[1] + p3[1] + 2u) >> 2);
+                            o[2] = (uint8_t)((p0[2] + p1[2] + p2[2] + p3[2] + 2u) >> 2);
+                            o[3] = 0u;
+                        }
+                        o += 4;
                     }
-                    o += 4;
                 }
+                src = dst;
+                dst += (size_t)dw * dh * 4u;
+                sw = dw;
+                sh = dh;
             }
-            src = dst;
-            dst += (size_t)dw * dh * 4u;
-            sw = dw;
-            sh = dh;
+            memcpy(stg_cpu, mip_buf, total_up_sz);
+            free(mip_buf);
+            up_mips = gen_mips;
+        } else {
+            memcpy(stg_cpu, up_ptr, up_sz);
         }
-        up_mips = gen_mips;
+    } else {
+        memcpy(stg_cpu, up_ptr, up_sz);
     }
+    free(tmp_buf);
+    nv2a_hdtex_free_image(&hd);
 
     DkImageLayoutMaker ilm;
     dkImageLayoutMakerDefaults(&ilm, s_dev);
