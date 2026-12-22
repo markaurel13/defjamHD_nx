@@ -3384,12 +3384,120 @@ static void raw_batch(void)
                            s_raw_attrs + ((size_t)i * NV2A_RAW_ATTRS + a) * 4);
         }
     } else {
-        for (i = 0; i < nv; i++) {
-            float *v = s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4;
-            for (a = 0; a < NV2A_RAW_ATTRS; a++) {
-                float *o = v + a * 4;
-                if (!(present & (1u << a)) || !fetch_attr(&s_gpu.attr[a], lo + i, o))
-                    memcpy(o, s_gpu.attr_const[a], sizeof s_gpu.attr_const[a]);
+        const uint8_t *mem = (const uint8_t *)xbox_GetMemoryOffset();
+        uint16_t pmask = present;
+        for (i = 0; i < nv; i++)
+            memcpy(s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4,
+                   s_gpu.attr_const, sizeof s_gpu.attr_const);
+        while (pmask) {
+            a = (uint32_t)__builtin_ctz(pmask);
+            pmask &= (uint16_t)(pmask - 1u);
+            const VertexAttr *va = &s_gpu.attr[a];
+            uint32_t stride = va->stride;
+            uint32_t sz = va->size;
+            if (!sz || !stride)
+                continue;
+            const uint8_t *base;
+            uint32_t valid_n = nv;
+            if (s_gpu.inline_active) {
+                size_t limit = (size_t)s_gpu.inline_count * 4u;
+                size_t at0 = (size_t)va->offset + (size_t)lo * stride;
+                if (at0 + 4u > limit)
+                    continue;
+                size_t max_n = (limit - 4u - at0) / stride + 1u;
+                if (max_n < valid_n)
+                    valid_n = (uint32_t)max_n;
+                base = (const uint8_t *)s_gpu.inline_buf + at0;
+            } else {
+                if (!va->offset)
+                    continue;
+                base = mem + va->offset + (size_t)lo * stride;
+            }
+            float *dst = s_raw_attrs + (size_t)a * 4u;
+            const size_t vstep = NV2A_RAW_ATTRS * 4u;
+            switch (va->type) {
+            case 2: { /* float */
+                uint32_t c = sz < 4u ? sz : 4u;
+                if (c == 3u) {
+                    for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                        const float *fp = (const float *)base;
+                        dst[0] = fp[0]; dst[1] = fp[1]; dst[2] = fp[2]; dst[3] = 1.0f;
+                    }
+                } else if (c == 2u) {
+                    for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                        const float *fp = (const float *)base;
+                        dst[0] = fp[0]; dst[1] = fp[1]; dst[2] = 0.0f; dst[3] = 1.0f;
+                    }
+                } else if (c == 4u) {
+                    for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                        const float *fp = (const float *)base;
+                        dst[0] = fp[0]; dst[1] = fp[1]; dst[2] = fp[2]; dst[3] = fp[3];
+                    }
+                } else {
+                    for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                        dst[0] = *(const float *)base; dst[1] = 0.0f; dst[2] = 0.0f; dst[3] = 1.0f;
+                    }
+                }
+                break;
+            }
+            case 0: { /* D3DCOLOR: BGRA -> RGBA */
+                const float inv255 = 1.0f / 255.0f;
+                for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                    dst[0] = (float)base[2] * inv255;
+                    dst[1] = (float)base[1] * inv255;
+                    dst[2] = (float)base[0] * inv255;
+                    dst[3] = (float)base[3] * inv255;
+                }
+                break;
+            }
+            case 4: { /* unsigned byte, normalised */
+                const float inv255 = 1.0f / 255.0f;
+                uint32_t c = sz < 4u ? sz : 4u;
+                for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                    dst[0] = dst[1] = dst[2] = 0.0f; dst[3] = 1.0f;
+                    for (uint32_t k = 0; k < c; k++)
+                        dst[k] = (float)base[k] * inv255;
+                }
+                break;
+            }
+            case 1: { /* S1: short, normalised */
+                const float inv32767 = 1.0f / 32767.0f;
+                uint32_t c = sz < 4u ? sz : 4u;
+                for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                    const int16_t *sp = (const int16_t *)base;
+                    dst[0] = dst[1] = dst[2] = 0.0f; dst[3] = 1.0f;
+                    for (uint32_t k = 0; k < c; k++) {
+                        float f = (float)sp[k] * inv32767;
+                        dst[k] = f < -1.0f ? -1.0f : f;
+                    }
+                }
+                break;
+            }
+            case 5: { /* S32K: short, as-is */
+                uint32_t c = sz < 4u ? sz : 4u;
+                for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                    const int16_t *sp = (const int16_t *)base;
+                    dst[0] = dst[1] = dst[2] = 0.0f; dst[3] = 1.0f;
+                    for (uint32_t k = 0; k < c; k++)
+                        dst[k] = (float)sp[k];
+                }
+                break;
+            }
+            case 6: { /* CMP: packed 11:11:10 normal */
+                const float inv1023 = 1.0f / 1023.0f;
+                const float inv511  = 1.0f / 511.0f;
+                for (i = 0; i < valid_n; i++, base += stride, dst += vstep) {
+                    int32_t v;
+                    memcpy(&v, base, 4);
+                    dst[0] = (float)((int32_t)((uint32_t)v << 21) >> 21) * inv1023;
+                    dst[1] = (float)((int32_t)((uint32_t)v << 10) >> 21) * inv1023;
+                    dst[2] = (float)(v >> 22) * inv511;
+                    dst[3] = 1.0f;
+                }
+                break;
+            }
+            default:
+                break;
             }
         }
     }
@@ -4257,6 +4365,107 @@ static void flip_apply_retired(void)
 }
 
 static uint32_t s_trace_flips;          /* FLIP_STALLs seen, for traces */
+
+/* Bulk fast-path for high-volume pushbuffer methods (indices, inline arrays,
+ * vertex shader constants & programs). Returns 1 if handled, 0 to fall back
+ * to per-word nv2a_pb_exec_method(). */
+int nv2a_pb_exec_bulk(uint32_t subch, uint32_t method, int noninc,
+                      const uint32_t *params, uint32_t count)
+{
+    if (subch != 0 || pb_verbose())
+        return 0;
+
+    if (noninc) {
+        if (method == NV097_ARRAY_ELEMENT16) {
+            if (s_gpu.prim) {
+                uint32_t room = (NV_MAX_INDICES - s_gpu.idx_count) >> 1;
+                uint32_t n = count < room ? count : room;
+                uint32_t *dst = s_gpu.idx + s_gpu.idx_count;
+                for (uint32_t i = 0; i < n; i++) {
+                    uint32_t p = params[i];
+                    dst[i * 2u]      = p & 0xFFFFu;
+                    dst[i * 2u + 1u] = p >> 16;
+                }
+                s_gpu.idx_count += n * 2u;
+            }
+            s_reg[NV097_ARRAY_ELEMENT16 / 4u] = params[count - 1u];
+            return 1;
+        }
+        if (method == 0x1808u) { /* ARRAY_ELEMENT32 */
+            if (s_gpu.prim) {
+                uint32_t room = NV_MAX_INDICES - s_gpu.idx_count;
+                uint32_t n = count < room ? count : room;
+                memcpy(s_gpu.idx + s_gpu.idx_count, params, (size_t)n * 4u);
+                s_gpu.idx_count += n;
+            }
+            s_reg[0x1808u / 4u] = params[count - 1u];
+            return 1;
+        }
+        if (method == NV097_INLINE_ARRAY) {
+            if (s_gpu.prim) {
+                uint32_t room = NV_MAX_INLINE - s_gpu.inline_count;
+                uint32_t n = count < room ? count : room;
+                memcpy(s_gpu.inline_buf + s_gpu.inline_count, params, (size_t)n * 4u);
+                s_gpu.inline_count += n;
+            }
+            s_reg[NV097_INLINE_ARRAY / 4u] = params[count - 1u];
+            return 1;
+        }
+        return 0;
+    }
+
+    /* Increasing methods: transform constants (0x0B80..0x0BFC) */
+    if (method >= NV097_SET_TRANSFORM_CONSTANT &&
+        method + count * 4u <= NV097_SET_TRANSFORM_CONSTANT + 0x80u) {
+        uint32_t slot = (method - NV097_SET_TRANSFORM_CONSTANT) / 4u;
+        if ((slot & 3u) == 0u && (count & 3u) == 0u) {
+            uint32_t nvec = count >> 2;
+            if (s_vp.const_load < VP_CONSTS) {
+                uint32_t copy_v = VP_CONSTS - s_vp.const_load;
+                if (copy_v > nvec) copy_v = nvec;
+                memcpy(&s_vp.c[s_vp.const_load][0], params, (size_t)copy_v * 16u);
+            }
+            s_vp.const_load += nvec;
+        } else {
+            for (uint32_t i = 0; i < count; i++, slot++) {
+                if (s_vp.const_load < VP_CONSTS)
+                    memcpy(&s_vp.c[s_vp.const_load][slot & 3u], &params[i], 4u);
+                if ((slot & 3u) == 3u)
+                    s_vp.const_load++;
+            }
+        }
+        s_vp.gen++;
+        s_vp.const_gen++;
+        return 1;
+    }
+
+    /* Increasing methods: transform program (0x0B00..0x0B7C) */
+    if (method >= NV097_SET_TRANSFORM_PROGRAM &&
+        method + count * 4u <= NV097_SET_TRANSFORM_PROGRAM + 0x80u) {
+        uint32_t slot = (method - NV097_SET_TRANSFORM_PROGRAM) / 4u;
+        if ((slot & 3u) == 0u && (count & 3u) == 0u) {
+            uint32_t nins = count >> 2;
+            if (s_vp.prog_load < VP_SLOTS) {
+                uint32_t copy_i = VP_SLOTS - s_vp.prog_load;
+                if (copy_i > nins) copy_i = nins;
+                memcpy(&s_vp.prog[s_vp.prog_load][0], params, (size_t)copy_i * 16u);
+            }
+            s_vp.prog_load += nins;
+        } else {
+            for (uint32_t i = 0; i < count; i++, slot++) {
+                if (s_vp.prog_load < VP_SLOTS)
+                    s_vp.prog[s_vp.prog_load][slot & 3u] = params[i];
+                if ((slot & 3u) == 3u)
+                    s_vp.prog_load++;
+            }
+        }
+        s_vp.gen++;
+        s_vp.prog_gen++;
+        return 1;
+    }
+
+    return 0;
+}
 
 void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
 {

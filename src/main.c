@@ -355,6 +355,10 @@ static int game_main(void)
      * whole frames on the console (frames of 0.3-4 s). RECOMP_GIL_EAGER=0
      * hands it over first come, first served. */
     setenv("RECOMP_GIL_EAGER", "1", 0);
+#if defined(DEFJAM_DEKO3D)
+    /* Maxwell hardware frustum culling is free; CPU culling costs ~5% of the PB thread. */
+    setenv("RECOMP_CULL", "0", 0);
+#endif
 #endif
 
     game_dir = getenv("DEFJAM_GAME_DIR");

@@ -274,6 +274,124 @@ static RtEntry     s_rts[DK_MAX_RT];
 static int         s_cur_rt = -1;
 static int         s_last_rt = -1;
 
+/* Phase 1 CPU optimization caches (zero visual impact, O(1) lookups & state dedup) */
+#define DK_SHADER_HT_SZ 2048u
+#define DK_TEX_HT_SZ    4096u
+static int16_t     s_shader_ht[DK_SHADER_HT_SZ];
+static int         s_shader_ht_init = 0;
+static int16_t     s_tex_ht[DK_TEX_HT_SZ];
+static uint32_t    s_tex_ht_tombstones = 0;
+static uint32_t    s_last_vp_gen = 0;
+static uint32_t    s_last_vp_start = 0;
+static DkShader   *s_last_vs = NULL;
+static uint32_t    s_slot_vsc_gen = 0;
+static DkGpuAddr   s_slot_vsc_gpu = 0;
+
+/* Per-command-buffer Deko3D state dedup cache */
+static int                 s_st_valid = 0;
+static int                 s_st_sc_valid = 0;
+static int                 s_st_blend_valid = 0;
+static int                 s_st_stencil_valid = 0;
+static const DkShader     *s_st_vs = NULL;
+static const DkShader     *s_st_fs = NULL;
+static DkColorState        s_st_cs;
+static DkBlendState        s_st_bs;
+static uint32_t            s_st_bc = 0;
+static DkColorWriteState   s_st_cws;
+static DkDepthStencilState s_st_dss;
+static uint32_t            s_st_st_packed = 0;
+static DkRasterizerState   s_st_rs;
+static DkScissor           s_st_sc;
+
+static inline void dk_state_cache_invalidate(void)
+{
+    s_st_valid = 0;
+    s_st_sc_valid = 0;
+    s_st_blend_valid = 0;
+    s_st_stencil_valid = 0;
+    s_st_vs = NULL;
+    s_st_fs = NULL;
+}
+
+static inline uint32_t tex_key_hash(uint32_t va, uint32_t pal_va, uint32_t color,
+                                    uint32_t w, uint32_t h, uint32_t pitch)
+{
+    uint32_t x = va ^ (pal_va * 0x9E3779B1u) ^ (color * 0x85EBCA77u) ^
+                 ((w << 16) | (h & 0xFFFFu)) ^ (pitch * 0xC2B2AE3Du);
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    return x & (DK_TEX_HT_SZ - 1u);
+}
+
+static void tex_ht_reset(void)
+{
+    memset(s_tex_ht, -1, sizeof s_tex_ht);
+    s_tex_ht_tombstones = 0;
+}
+
+static void tex_ht_insert(int slot)
+{
+    const TexEntry *t = &s_tex_cache[slot];
+    uint32_t idx = tex_key_hash(t->va, t->pal_va, t->color, t->w, t->h, t->pitch);
+    for (uint32_t step = 0; step < DK_TEX_HT_SZ; step++) {
+        uint32_t pos = (idx + step) & (DK_TEX_HT_SZ - 1u);
+        int16_t cur = s_tex_ht[pos];
+        if (cur < 0) {
+            if (cur == -2 && s_tex_ht_tombstones > 0) s_tex_ht_tombstones--;
+            s_tex_ht[pos] = (int16_t)slot;
+            return;
+        }
+    }
+}
+
+static void tex_ht_rebuild(void)
+{
+    tex_ht_reset();
+    for (int i = 0; i < DK_MAX_TEX; i++) {
+        if (s_tex_cache[i].used)
+            tex_ht_insert(i);
+    }
+}
+
+static void tex_ht_remove(int slot)
+{
+    const TexEntry *t = &s_tex_cache[slot];
+    uint32_t idx = tex_key_hash(t->va, t->pal_va, t->color, t->w, t->h, t->pitch);
+    for (uint32_t step = 0; step < DK_TEX_HT_SZ; step++) {
+        uint32_t pos = (idx + step) & (DK_TEX_HT_SZ - 1u);
+        int16_t cur = s_tex_ht[pos];
+        if (cur == -1)
+            return;
+        if (cur == slot) {
+            s_tex_ht[pos] = -2;
+            s_tex_ht_tombstones++;
+            if (s_tex_ht_tombstones > 1024u)
+                tex_ht_rebuild();
+            return;
+        }
+    }
+}
+
+static int tex_ht_find(uint32_t va, uint32_t pal_va, uint32_t color,
+                       uint32_t w, uint32_t h, uint32_t pitch)
+{
+    uint32_t idx = tex_key_hash(va, pal_va, color, w, h, pitch);
+    for (uint32_t step = 0; step < DK_TEX_HT_SZ; step++) {
+        uint32_t pos = (idx + step) & (DK_TEX_HT_SZ - 1u);
+        int16_t cur = s_tex_ht[pos];
+        if (cur == -1)
+            return -1;
+        if (cur >= 0) {
+            const TexEntry *t = &s_tex_cache[cur];
+            if (t->used && t->va == va && t->pal_va == pal_va &&
+                t->color == color && t->w == w && t->h == h && t->pitch == pitch)
+                return cur;
+        }
+    }
+    return -1;
+}
+
 static uint64_t    s_frame = 0;
 static uint64_t    s_draws = 0;
 static uint64_t    s_fps_t0 = 0;
@@ -447,11 +565,28 @@ static int upload_shader_dksh(const uint8_t *dksh, size_t sz, DkShader *out, uin
     return 1;
 }
 
+static inline uint32_t shader_ht_bucket(uint64_t hash, int stage)
+{
+    uint64_t h = hash ^ ((uint64_t)(uint32_t)stage * 0x9E3779B97F4A7C15ULL);
+    h ^= h >> 33;
+    return (uint32_t)(h & (DK_SHADER_HT_SZ - 1u));
+}
+
 static DkShader *find_shader(uint64_t hash, int stage)
 {
-    for (int i = 0; i < DK_MAX_SHADERS; i++) {
-        if (s_shaders[i].used && s_shaders[i].hash == hash && s_shaders[i].stage == stage)
-            return &s_shaders[i].shader;
+    if (!s_shader_ht_init) {
+        memset(s_shader_ht, -1, sizeof s_shader_ht);
+        s_shader_ht_init = 1;
+        return NULL;
+    }
+    uint32_t idx = shader_ht_bucket(hash, stage);
+    for (uint32_t step = 0; step < DK_SHADER_HT_SZ; step++) {
+        int16_t slot = s_shader_ht[(idx + step) & (DK_SHADER_HT_SZ - 1u)];
+        if (slot < 0)
+            return NULL;
+        ShaderEntry *e = &s_shaders[slot];
+        if (e->used && e->hash == hash && e->stage == stage)
+            return &e->shader;
     }
     return NULL;
 }
@@ -494,6 +629,16 @@ static DkShader *get_or_compile_shader(uint64_t hash, int stage, const char *vk_
     s_shaders[slot].hash = hash;
     s_shaders[slot].stage = stage;
     s_shaders[slot].code_off = off;
+    {
+        uint32_t idx = shader_ht_bucket(hash, stage);
+        for (uint32_t step = 0; step < DK_SHADER_HT_SZ; step++) {
+            uint32_t pos = (idx + step) & (DK_SHADER_HT_SZ - 1u);
+            if (s_shader_ht[pos] < 0) {
+                s_shader_ht[pos] = (int16_t)slot;
+                break;
+            }
+        }
+    }
     return &s_shaders[slot].shader;
 }
 
@@ -542,10 +687,33 @@ static void begin_cmd_if_needed(void)
         }
     }
     s_slot_cursor[s_cur_slot] = 0;
+    s_slot_vsc_gen = 0;
+    s_slot_vsc_gpu = 0;
+    dk_state_cache_invalidate();
     dkCmdBufClear(s_cmdbuf[s_cur_slot]);
     dkCmdBufAddMemory(s_cmdbuf[s_cur_slot], s_cmd_blk[s_cur_slot], 0, DK_CMD_MEM_SZ);
     dkCmdBufBindImageDescriptorSet(s_cmdbuf[s_cur_slot], s_tex_desc_gpu, DK_MAX_TEX_DESC);
     dkCmdBufBindSamplerDescriptorSet(s_cmdbuf[s_cur_slot], s_samp_desc_gpu, DK_MAX_SAMP_DESC);
+    /* Bind invariant 16x float4 vertex attribute layout once per command buffer */
+    {
+        static DkVtxAttribState s_vtx_attribs[NV2A_RAW_ATTRS];
+        static int s_vtx_attribs_init = 0;
+        if (!s_vtx_attribs_init) {
+            memset(s_vtx_attribs, 0, sizeof s_vtx_attribs);
+            for (int a = 0; a < NV2A_RAW_ATTRS; a++) {
+                s_vtx_attribs[a].bufferId = 0;
+                s_vtx_attribs[a].isFixed = 0;
+                s_vtx_attribs[a].offset = (uint32_t)(a * 16);
+                s_vtx_attribs[a].size = DkVtxAttribSize_4x32;
+                s_vtx_attribs[a].type = DkVtxAttribType_Float;
+                s_vtx_attribs[a].isBgra = 0;
+            }
+            s_vtx_attribs_init = 1;
+        }
+        DkVtxBufferState vbs = { NV2A_RAW_ATTRS * 16u, 0 };
+        dkCmdBufBindVtxAttribState(s_cmdbuf[s_cur_slot], s_vtx_attribs, NV2A_RAW_ATTRS);
+        dkCmdBufBindVtxBufferState(s_cmdbuf[s_cur_slot], &vbs, 1);
+    }
     if (s_ts_cpu) {
         DkGpuAddr a0 = s_ts_gpu + (uint32_t)(s_cur_slot * 3 * sizeof(DkTsReport));
         dkCmdBufReportCounter(s_cmdbuf[s_cur_slot], DkCounter_TimestampPipelineTop, a0);
@@ -793,6 +961,7 @@ static uint32_t img_alloc(uint32_t size, uint32_t align)
                 DK_IMG_POOL_SZ / (1024u * 1024u));
         dkQueueWaitIdle(s_queue);
         memset(s_tex_cache, 0, sizeof s_tex_cache);
+        tex_ht_reset();
         memset(s_wide_cache, 0, sizeof s_wide_cache);
         s_next_tex_desc = (s_ovl_ready && s_ovl_desc) ? (s_ovl_desc + 1u) : 1u;
         /* Keep render targets and FPS overlay intact by rewinding right after them */
@@ -979,6 +1148,7 @@ static int dk_init(void)
     }
 
     /* 1x1 white fallback texture (descriptor slot 0) */
+    tex_ht_reset();
     dkImageLayoutMakerDefaults(&ilm, s_dev);
     ilm.format = DkImageFormat_RGBA8_Unorm;
     ilm.dimensions[0] = 1; ilm.dimensions[1] = 1;
@@ -1271,6 +1441,16 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
     if (!va || !w || !h || w > 4096 || h > 4096)
         return 0;
 
+    int reuse_slot = tex_ht_find(va, pal_va, color, w, h, pitch);
+    if (reuse_slot >= 0) {
+        TexEntry *t = &s_tex_cache[reuse_slot];
+        if (t->last_frame == s_frame) {
+            s_diag_tex_hits++;
+            if (out_entry) *out_entry = t;
+            return t->desc_idx;
+        }
+    }
+
     uint32_t bytes = tex_bytes(color, w, h, pitch);
     uint32_t qhash = quick_tex_hash(va, bytes);
     if (color == 0x0B && pal_va && (pal_reg & ~0x3Fu)) {
@@ -1278,18 +1458,13 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
         qhash ^= quick_tex_hash(pal_va, pal_entries * 4u) * 2654435761u;
     }
 
-    int reuse_slot = -1;
-    for (int i = 0; i < DK_MAX_TEX; i++) {
-        TexEntry *t = &s_tex_cache[i];
-        if (t->used && t->va == va && t->pal_va == pal_va &&
-            t->color == color && t->w == w && t->h == h && t->pitch == pitch) {
-            if (t->content_hash == qhash) {
-                t->last_frame = s_frame;
-                s_diag_tex_hits++;
-                if (out_entry) *out_entry = t;
-                return t->desc_idx;
-            }
-            reuse_slot = i;
+    if (reuse_slot >= 0) {
+        TexEntry *t = &s_tex_cache[reuse_slot];
+        if (t->content_hash == qhash) {
+            t->last_frame = s_frame;
+            s_diag_tex_hits++;
+            if (out_entry) *out_entry = t;
+            return t->desc_idx;
         }
     }
 
@@ -1642,6 +1817,8 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
 
     int desc_dirty = 0;
     if (!in_place) {
+        if (t->used)
+            tex_ht_remove(slot);
         t->used = 1;
         t->va = va; t->pal_va = pal_va;
         t->color = color; t->w = w; t->h = h; t->pitch = pitch;
@@ -1651,6 +1828,7 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
         if (!t->desc_idx)
             t->desc_idx = (s_next_tex_desc < DK_MAX_TEX_DESC) ? s_next_tex_desc++ : 0;
         dkImageInitialize(&t->img, &il, s_img_blk, off);
+        tex_ht_insert(slot);
         desc_dirty = 1;
     }
     t->content_hash = qhash;
@@ -1734,6 +1912,8 @@ static void dk_clear(const Nv2aSurface *s, const Nv2aRenderState *rs,
     {
         DkScissor sc = { 0, 0, s->width, s->height };
         dkCmdBufSetScissors(s_cmdbuf[s_cur_slot], 0, &sc, 1);
+        s_st_sc = sc;
+        s_st_sc_valid = 1;
     }
     s_diag_clears_frame++;
     s_diag_clears_tot++;
@@ -1780,22 +1960,32 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     /* Build vertex shader */
     DkShader *vs = &s_fixed_vs;
     if (b->xform == 2 && b->vp_program && b->vp_slots) {
-        uint64_t vhash = fnv1a_64(b->vp_program, (size_t)b->vp_slots * 16u) ^ ((uint64_t)b->vp_start << 32) ^ 0x57533138ULL;
-        DkShader *compiled = find_shader(vhash, NV2A_UAM_VERTEX);
-        if (!compiled) {
-            char vsrc[65536];
-            const char *pre = nv2a_gl_vsh_prelude();
-            int n = snprintf(vsrc, sizeof vsrc, "%s", pre);
-            int pn = nv2a_gl_vsh_program(b->vp_program, b->vp_slots, b->vp_start, vsrc + n, sizeof(vsrc) - n);
-            if (pn > 0) {
-                snprintf(vsrc + n + pn, sizeof(vsrc) - n - pn, "%s", nv2a_gl_vsh_main_program());
-                compiled = get_or_compile_shader(vhash, NV2A_UAM_VERTEX, vsrc);
-                if (!compiled) s_diag_shd_fail++;
-            } else {
-                s_diag_vsh_miss++;
+        if (b->vp_prog_gen && b->vp_prog_gen == s_last_vp_gen &&
+            b->vp_start == s_last_vp_start && s_last_vs) {
+            vs = s_last_vs;
+        } else {
+            uint64_t vhash = fnv1a_64(b->vp_program, (size_t)b->vp_slots * 16u) ^ ((uint64_t)b->vp_start << 32) ^ 0x57533138ULL;
+            DkShader *compiled = find_shader(vhash, NV2A_UAM_VERTEX);
+            if (!compiled) {
+                char vsrc[65536];
+                const char *pre = nv2a_gl_vsh_prelude();
+                int n = snprintf(vsrc, sizeof vsrc, "%s", pre);
+                int pn = nv2a_gl_vsh_program(b->vp_program, b->vp_slots, b->vp_start, vsrc + n, sizeof(vsrc) - n);
+                if (pn > 0) {
+                    snprintf(vsrc + n + pn, sizeof(vsrc) - n - pn, "%s", nv2a_gl_vsh_main_program());
+                    compiled = get_or_compile_shader(vhash, NV2A_UAM_VERTEX, vsrc);
+                    if (!compiled) s_diag_shd_fail++;
+                } else {
+                    s_diag_vsh_miss++;
+                }
+            }
+            if (compiled) {
+                vs = compiled;
+                s_last_vp_gen = b->vp_prog_gen;
+                s_last_vp_start = b->vp_start;
+                s_last_vs = compiled;
             }
         }
-        if (compiled) vs = compiled;
     }
     uint64_t _dt1 = armGetSystemTick();
     s_diag_t_vsh += (_dt1 - _dt0);
@@ -1826,9 +2016,13 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     uint64_t _dt2 = armGetSystemTick();
     s_diag_t_psh += (_dt2 - _dt1);
 
-    const DkShader *shaders[2] = { vs, fs };
     DkCmdBuf cb = s_cmdbuf[s_cur_slot];
-    dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, shaders, 2);
+    if (vs != s_st_vs || fs != s_st_fs) {
+        const DkShader *shaders[2] = { vs, fs };
+        dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, shaders, 2);
+        s_st_vs = vs;
+        s_st_fs = fs;
+    }
 
     /* Vertex shader uniforms (binding 0 & 6) */
     float ws_k = nv2a_ws_get_k();
@@ -1856,18 +2050,24 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     dkCmdBufBindUniformBuffer(cb, DkStage_Vertex, 0, vsu_gpu, align_up(sizeof(VsUniforms), DK_UNIFORM_BUF_ALIGNMENT));
 
     if (b->xform == 2) {
-        /* gl_vsh.c declares VsC { vec4 c[192 * 16]; } = 49152 bytes */
+        /* nv2a_dk draws non-instanced (gl_InstanceIndex == 0): only c[0..191] (3072 B) is read.
+         * Reuse the bound UBO when vp_const_gen matches within this command buffer slot. */
         uint64_t _dt_vsc0 = armGetSystemTick();
-        uint32_t csz = align_up(192u * 16u * 16u, DK_UNIFORM_BUF_ALIGNMENT);
-        float *vc = (float *)data_alloc(csz, DK_UNIFORM_BUF_ALIGNMENT, &vsc_gpu);
-        if (vc) {
-            s_diag_vsc_bytes += csz;
-            memset(vc, 0, csz);
-            if (b->vp_consts && b->vp_const_count) {
-                uint32_t copy_n = b->vp_const_count < 192u ? b->vp_const_count : 192u;
-                memcpy(vc, b->vp_consts, copy_n * 16u);
+        if (!(b->vp_const_gen && b->vp_const_gen == s_slot_vsc_gen && s_slot_vsc_gpu)) {
+            uint32_t csz = align_up(192u * 16u, DK_UNIFORM_BUF_ALIGNMENT);
+            float *vc = (float *)data_alloc(csz, DK_UNIFORM_BUF_ALIGNMENT, &vsc_gpu);
+            if (vc) {
+                s_diag_vsc_bytes += csz;
+                uint32_t copy_n = (b->vp_consts && b->vp_const_count)
+                    ? (b->vp_const_count < 192u ? b->vp_const_count : 192u) : 0u;
+                if (copy_n)
+                    memcpy(vc, b->vp_consts, copy_n * 16u);
+                if (copy_n < 192u)
+                    memset((uint8_t *)vc + copy_n * 16u, 0, (192u - copy_n) * 16u);
+                dkCmdBufBindUniformBuffer(cb, DkStage_Vertex, 6, vsc_gpu, csz);
+                s_slot_vsc_gen = b->vp_const_gen;
+                s_slot_vsc_gpu = vsc_gpu;
             }
-            dkCmdBufBindUniformBuffer(cb, DkStage_Vertex, 6, vsc_gpu, csz);
         }
         s_diag_t_vsc += (armGetSystemTick() - _dt_vsc0);
     }
@@ -1979,22 +2179,32 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     dkCmdBufBindTextures(cb, DkStage_Fragment, 2, tex_handles, 4);
     s_diag_t_tex += (armGetSystemTick() - _dt_tex0);
 
-    /* Render state */
+    /* Render state (deduplicated per command buffer) */
     DkColorState cs; dkColorStateDefaults(&cs);
     dkColorStateSetBlendEnable(&cs, 0, r[R_BLEND_EN] != 0);
-    dkCmdBufBindColorState(cb, &cs);
+    if (!s_st_valid || memcmp(&cs, &s_st_cs, sizeof cs) != 0) {
+        dkCmdBufBindColorState(cb, &cs);
+        s_st_cs = cs;
+    }
     if (r[R_BLEND_EN]) {
         uint32_t bc = r[R_BLEND_COLOR];
-        dkCmdBufSetBlendConst(cb,
-                              ((bc >> 16) & 0xFF) / 255.0f,
-                              ((bc >>  8) & 0xFF) / 255.0f,
-                              ( bc        & 0xFF) / 255.0f,
-                              ((bc >> 24) & 0xFF) / 255.0f);
         DkBlendState bs; dkBlendStateDefaults(&bs);
         bs.colorBlendOp = bs.alphaBlendOp = map_blend_op(r[R_BLEND_EQ]);
         bs.srcColorBlendFactor = bs.srcAlphaBlendFactor = map_blend(r[R_BLEND_SRC]);
         bs.dstColorBlendFactor = bs.dstAlphaBlendFactor = map_blend(r[R_BLEND_DST]);
-        dkCmdBufBindBlendStates(cb, 0, &bs, 1);
+        if (!s_st_blend_valid || bc != s_st_bc) {
+            dkCmdBufSetBlendConst(cb,
+                                  ((bc >> 16) & 0xFF) / 255.0f,
+                                  ((bc >>  8) & 0xFF) / 255.0f,
+                                  ( bc        & 0xFF) / 255.0f,
+                                  ((bc >> 24) & 0xFF) / 255.0f);
+            s_st_bc = bc;
+        }
+        if (!s_st_blend_valid || memcmp(&bs, &s_st_bs, sizeof bs) != 0) {
+            dkCmdBufBindBlendStates(cb, 0, &bs, 1);
+            s_st_bs = bs;
+        }
+        s_st_blend_valid = 1;
     }
 
     DkColorWriteState cws; dkColorWriteStateDefaults(&cws);
@@ -2003,7 +2213,10 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
                 ((cm & 0x00000100u) ? DkColorMask_G : 0) |
                 ((cm & 0x00000001u) ? DkColorMask_B : 0) |
                 ((cm & 0x01000000u) ? DkColorMask_A : 0);
-    dkCmdBufBindColorWriteState(cb, &cws);
+    if (!s_st_valid || memcmp(&cws, &s_st_cws, sizeof cws) != 0) {
+        dkCmdBufBindColorWriteState(cb, &cws);
+        s_st_cws = cws;
+    }
 
     int has_depth = (b->zeta_va != 0);
     DkDepthStencilState dss; dkDepthStencilStateDefaults(&dss);
@@ -2017,19 +2230,31 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
         dss.stencilFrontFailOp = dss.stencilBackFailOp = map_stencil_op(r[R_STENCIL_OP_FAIL]);
         dss.stencilFrontDepthFailOp = dss.stencilBackDepthFailOp = map_stencil_op(r[R_STENCIL_OP_ZFAIL]);
         dss.stencilFrontPassOp = dss.stencilBackPassOp = map_stencil_op(r[R_STENCIL_OP_ZPASS]);
-        dkCmdBufSetStencil(cb, DkFace_FrontAndBack,
-                           (uint8_t)(r[R_STENCIL_MASK] & 0xFFu),
-                           (uint8_t)(r[R_STENCIL_REF] & 0xFFu),
-                           (uint8_t)(r[R_STENCIL_READ_MASK] & 0xFFu));
+        uint8_t sm = (uint8_t)(r[R_STENCIL_MASK] & 0xFFu);
+        uint8_t sr = (uint8_t)(r[R_STENCIL_REF] & 0xFFu);
+        uint8_t srm = (uint8_t)(r[R_STENCIL_READ_MASK] & 0xFFu);
+        uint32_t packed = (uint32_t)sm | ((uint32_t)sr << 8) | ((uint32_t)srm << 16);
+        if (!s_st_stencil_valid || packed != s_st_st_packed) {
+            dkCmdBufSetStencil(cb, DkFace_FrontAndBack, sm, sr, srm);
+            s_st_st_packed = packed;
+            s_st_stencil_valid = 1;
+        }
     }
-    dkCmdBufBindDepthStencilState(cb, &dss);
+    if (!s_st_valid || memcmp(&dss, &s_st_dss, sizeof dss) != 0) {
+        dkCmdBufBindDepthStencilState(cb, &dss);
+        s_st_dss = dss;
+    }
 
     DkRasterizerState rs; dkRasterizerStateDefaults(&rs);
     rs.depthClampEnable = 1;
     rs.cullMode = r[R_CULL_EN] ? ((r[R_CULL_FACE] == 0x0404) ? DkFace_Front :
                                   (r[R_CULL_FACE] == 0x0408) ? DkFace_FrontAndBack : DkFace_Back) : DkFace_None;
     rs.frontFace = (r[R_FRONT_FACE] == 0x0900) ? DkFrontFace_CW : DkFrontFace_CCW;
-    dkCmdBufBindRasterizerState(cb, &rs);
+    if (!s_st_valid || memcmp(&rs, &s_st_rs, sizeof rs) != 0) {
+        dkCmdBufBindRasterizerState(cb, &rs);
+        s_st_rs = rs;
+    }
+    s_st_valid = 1;
 
     if (tex0_is_rt) {
         s_ws_st_rt_quad++;
@@ -2064,10 +2289,14 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
             sc.x = (uint32_t)sx0;
             sc.width = (sx1 > sx0) ? (uint32_t)(sx1 - sx0 + 0.5f) : 0u;
         }
-        dkCmdBufSetScissors(cb, 0, &sc, 1);
+        if (!s_st_sc_valid || memcmp(&sc, &s_st_sc, sizeof sc) != 0) {
+            dkCmdBufSetScissors(cb, 0, &sc, 1);
+            s_st_sc = sc;
+            s_st_sc_valid = 1;
+        }
     }
 
-    /* Vertex attributes (16 x float4 interleaved per vertex) */
+    /* Vertex attributes (16 x float4 interleaved per vertex; attrib/buffer state bound once per cmdbuf) */
     uint64_t _dt_vtx0 = armGetSystemTick();
     uint32_t vtx_stride = NV2A_RAW_ATTRS * 16u;
     uint32_t vtx_sz = b->vertex_count * vtx_stride;
@@ -2079,19 +2308,6 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     memcpy(vtx_cpu, b->attrs, vtx_sz);
     memcpy(idx_cpu, b->indices, idx_sz);
 
-    DkVtxAttribState attribs[NV2A_RAW_ATTRS];
-    memset(attribs, 0, sizeof attribs);
-    for (int a = 0; a < NV2A_RAW_ATTRS; a++) {
-        attribs[a].bufferId = 0;
-        attribs[a].isFixed = 0;
-        attribs[a].offset = (uint32_t)(a * 16);
-        attribs[a].size = DkVtxAttribSize_4x32;
-        attribs[a].type = DkVtxAttribType_Float;
-        attribs[a].isBgra = 0;
-    }
-    DkVtxBufferState vbs = { vtx_stride, 0 };
-    dkCmdBufBindVtxAttribState(cb, attribs, NV2A_RAW_ATTRS);
-    dkCmdBufBindVtxBufferState(cb, &vbs, 1);
     dkCmdBufBindVtxBuffer(cb, 0, vtx_gpu, vtx_sz);
     dkCmdBufBindIdxBuffer(cb, DkIdxFormat_Uint32, idx_gpu);
 
@@ -2145,6 +2361,7 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     /* Replay [wide] side slabs clipped to left/right widescreen wings */
     if (wide0 && !wide0->is_stretch && wide0->slab_count > 0 &&
         ws_mode == WS_PLACE_CENTER && tex0_w > 0 && !tex0_is_rt) {
+        s_st_sc_valid = 0;
         uint32_t rt_w = b->surface.width, rt_h = b->surface.height;
         uint32_t wing_w = (uint32_t)((float)rt_w * (1.0f - ws_k) * 0.5f + 0.5f);
         uint32_t cx1 = rt_w - wing_w;
@@ -2274,6 +2491,7 @@ static void dk_flip(void)
     dkCmdBufClearColor(cb, 0, DkColorMask_RGBA, black);
 
     /* Present last rendered Xbox surface scaled to 1280x720 (4:3 or 16:9 widescreen) */
+    dk_state_cache_invalidate();
     nv2a_ws_on_flip();
     if (s_last_rt >= 0 && s_rts[s_last_rt].used) {
         int wide = (nv2a_ws_get_k() < 0.999f) || xbox_video_widescreen() || (getenv("RECOMP_WIDESCREEN") && *getenv("RECOMP_WIDESCREEN") == '1');
