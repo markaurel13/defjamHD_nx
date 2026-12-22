@@ -4724,7 +4724,381 @@ loc_001A019E: ;
     edx = ZX8(MEM8(eax + 0x1A05D0));
     ebx = 0; /* xor self */
     _fa = (uint32_t)(ebx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* xor result */
-    g_seh_ebp = ebp; recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ITAIL(MEM32(edx * 4 + 0x1A05B4)); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* indirect tail jmp */
+    { uint32_t _jt = MEM32(edx * 4 + 0x1A05B4); /* switch: 7 entries, 7 targets */
+    if (_jt == 0x001A01AEu) goto loc_001A01AE;
+    if (_jt == 0x001A0238u) goto loc_001A0238;
+    if (_jt == 0x001A026Du) goto loc_001A026D;
+    if (_jt == 0x001A0416u) goto loc_001A0416;
+    if (_jt == 0x001A043Au) goto loc_001A043A;
+    if (_jt == 0x001A0467u) goto loc_001A0467;
+    if (_jt == 0x001A051Cu) goto loc_001A051C;
+    g_seh_ebp = ebp; recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ITAIL(_jt); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } }
+
+loc_001A01AE: ;
+    edx = MEM32(0x2EB954);
+    ecx = MEM32(0x3B8078);
+    PUSH32(esp, 0x2EB928);
+    PUSH32(esp, ebx);
+    PUSH32(esp, 0x2EB964);
+    edx++;
+    _fa = (uint32_t)(edx) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fb = (_fa == 0x80000000u); /* inc result/SF/OF; CF unchanged */
+    PUSH32(esp, 0x2EB8A4);
+    MEM32(0x2EB954) = edx;
+    PUSH32(esp, 0x001A01D6u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0019CB40u, sub_0019CB40); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0019CB40 */
+
+loc_001A01D6: ;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(2) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 2 (32-bit) */
+    MEM32(0x2EB948) = eax;
+    if (CMP_NE(_fa, _fb)) goto loc_001A01FD; /* jne: not equal / not zero */
+
+loc_001A01E0: ;
+    esi = 1;
+    MEM32(0x2EB8B4) = esi;
+    MEM32(0x2EB8B8) = esi;
+    MEM32(0x2EB89C) = 0x79;
+    goto loc_001A0225;
+
+loc_001A01FD: ;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0xC) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 0xC (32-bit) */
+    if (CMP_NE(_fa, _fb)) goto loc_001A0220; /* jne: not equal / not zero */
+
+loc_001A0202: ;
+    _fa = (uint32_t)(MEM32(0x2EB91C)) & 0xFFFFFFFFu; _fb = (uint32_t)(1) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp MEM32(0x2EB91C), 1 (32-bit) */
+    MEM32(0x2EB8A0) = ebx;
+    if (CMP_EQ(_fa, _fb)) goto loc_001A0334; /* je: equal / zero */
+
+loc_001A0215: ;
+    POP32(esp, edi);
+    POP32(esp, ebx);
+    MEM32(0x2EB89C) = esi;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    esp += 4; { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret */
+
+loc_001A0220: ;
+    esi = 1;
+
+loc_001A0225: ;
+    MEM8(0x2EB9AC) = 1;
+    MEM32(0x2EB8A0) = 0xA;
+    goto loc_001A023D;
+
+loc_001A0238: ;
+    esi = 1;
+
+loc_001A023D: ;
+    ecx = MEM32(0x3B8078);
+    PUSH32(esp, 0x2EB928);
+    PUSH32(esp, 0x2C0A58);
+    PUSH32(esp, 0x2EB964);
+    PUSH32(esp, 0x2EB8A4);
+    PUSH32(esp, 0x001A025Cu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0019CB40u, sub_0019CB40); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0019CB40 */
+
+loc_001A025C: ;
+    MEM32(0x2EB948) = eax;
+    MEM32(0x2EB8A0) = 0xD;
+    goto loc_001A0277;
+
+loc_001A026D: ;
+    eax = MEM32(0x2EB948);
+    esi = 1;
+
+loc_001A0277: ;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(2) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 2 (32-bit) */
+    if (CMP_NE(_fa, _fb)) goto loc_001A031D; /* jne: not equal / not zero */
+
+loc_001A0280: ;
+    MEM32(0x2EB8B4) = esi;
+    MEM32(0x2EB8B8) = esi;
+    MEM32(0x2EB89C) = 0x79;
+    MEM32(0x2EB8A0) = ebx;
+
+loc_001A029C: ;
+    ecx = MEM32(0x2EB92C);
+    eax = MEM32(0x2EB928);
+    PUSH32(esp, ecx);
+    ecx = MEM32(0x3B8078);
+    PUSH32(esp, 0x2EB8A4);
+    MEM32(0x2EB94C) = eax;
+    PUSH32(esp, 0x001A02BDu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0019D280u, sub_0019D280); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0019D280 */
+
+loc_001A02BD: ;
+    MEM32(0x2EB950) = eax;
+    eax = MEM32(0x2EB94C);
+    edi = 0x2C0A5C;
+    esi = eax;
+    ecx = 2;
+    edx = 0; /* xor self */
+    _fa = (uint32_t)(edx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* xor result */
+    _flags = ((_fa == 0)) ? 1 : 0; /* ZF in: a zero count keeps it */
+    { int32_t _st = RECOMP_DF_STEP(1);
+    while (ecx != 0) {
+        _flags = (MEM8(esi) == MEM8(edi));
+        esi += _st; edi += _st; ecx--;
+        if (!_flags) break;
+    } } /* repe cmpsb */
+    if ((_flags != 0)) goto loc_001A0458; /* je: equal / zero */
+
+loc_001A02DD: ;
+    edi = 0x2C0A60;
+    esi = eax;
+    ecx = 3;
+    edx = 0; /* xor self */
+    _fa = (uint32_t)(edx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* xor result */
+    _flags = ((_fa == 0)) ? 1 : 0; /* ZF in: a zero count keeps it */
+    { int32_t _st = RECOMP_DF_STEP(1);
+    while (ecx != 0) {
+        _flags = (MEM8(esi) == MEM8(edi));
+        esi += _st; edi += _st; ecx--;
+        if (!_flags) break;
+    } } /* repe cmpsb */
+    if ((_flags != 0)) goto loc_001A0458; /* je: equal / zero */
+
+loc_001A02F3: ;
+    ecx = MEM32(0x2EB904);
+    PUSH32(esp, ecx);
+    PUSH32(esp, eax);
+    PUSH32(esp, 0x001A0300u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00203458u, sub_00203458); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00203458 */
+
+loc_001A0300: ;
+    _fb = (uint32_t)(8) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
+    esp = esp + 8;
+    _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 0 (32-bit) */
+    if (CMP_NE(_fa, _fb)) goto loc_001A0352; /* jne: not equal / not zero */
+
+loc_001A0307: ;
+    MEM8(0x2EB9AD) = 1;
+
+loc_001A030E: ;
+    POP32(esp, edi);
+    POP32(esp, ebx);
+    MEM32(0x2EB8A0) = 0x6C;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    esp += 4; { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret */
+
+loc_001A031D: ;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0xC) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 0xC (32-bit) */
+    if (CMP_NE(_fa, _fb)) goto loc_001A029C; /* jne: not equal / not zero */
+
+loc_001A0326: ;
+    _fa = (uint32_t)(MEM32(0x2EB91C)) & 0xFFFFFFFFu; _fb = (uint32_t)(esi) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp MEM32(0x2EB91C), esi (32-bit) */
+    MEM32(0x2EB8A0) = ebx;
+    if (CMP_NE(_fa, _fb)) goto loc_001A0343; /* jne: not equal / not zero */
+
+loc_001A0334: ;
+    POP32(esp, edi);
+    POP32(esp, ebx);
+    MEM32(0x2EB89C) = 6;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    esp += 4; { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret */
+
+loc_001A0343: ;
+    POP32(esp, edi);
+    POP32(esp, ebx);
+    MEM32(0x2EB89C) = 0x79;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    esp += 4; { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret */
+
+loc_001A0352: ;
+    edx = MEM32(0x2EB94C);
+    PUSH32(esp, 0x2C0A64);
+    PUSH32(esp, edx);
+    PUSH32(esp, 0x001A0363u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00203458u, sub_00203458); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00203458 */
+
+loc_001A0363: ;
+    _fb = (uint32_t)(8) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
+    esp = esp + 8;
+    _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 0 (32-bit) */
+    if (CMP_EQ(_fa, _fb)) goto loc_001A030E; /* je: equal / zero */
+
+loc_001A036A: ;
+    eax = MEM32(0x2EB94C);
+    PUSH32(esp, 0x2C0A74);
+    PUSH32(esp, eax);
+    PUSH32(esp, 0x001A037Au); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00203458u, sub_00203458); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00203458 */
+
+loc_001A037A: ;
+    _fb = (uint32_t)(8) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
+    esp = esp + 8;
+    _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 0 (32-bit) */
+    if (CMP_EQ(_fa, _fb)) goto loc_001A030E; /* je: equal / zero */
+
+loc_001A0381: ;
+    _fa = (uint32_t)(MEM8(0x2EB8B0)) & 0xFFu; _fb = (uint32_t)(LO8(ebx)) & 0xFFu;
+    _fas = (int32_t)(int8_t)(_fa); _fbs = (int32_t)(int8_t)(_fb); /* cmp MEM8(0x2EB8B0), LO8(ebx) (8-bit) */
+    if (CMP_EQ(_fa, _fb)) goto loc_001A0458; /* je: equal / zero */
+
+loc_001A038D: ;
+    edx = MEM32(0x2EB950);
+    eax = 0; /* xor self */
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* xor result */
+    ecx = 0x23;
+    edi = 0x2EBE90;
+    { uint32_t _i; int32_t _st = RECOMP_DF_STEP(4); for (_i = 0; _i < ecx; _i++) MEM32(edi + _i*_st) = eax; edi += ecx * _st; }
+    ecx = 0; /* rep stosd */
+    ecx = MEM32(0x2EB94C);
+    eax = MEM32(0x2EB930);
+    MEM32(0x2EBEE4) = ecx;
+    ecx = MEM32(0x2EB934);
+    MEM32(0x2EBEE8) = edx;
+    edx = MEM32(0x2EB938);
+    POP32(esp, edi);
+    MEM32(0x2EBEEC) = eax;
+    eax = MEM32(0x2EB93C);
+    MEM32(0x2EBEF0) = ecx;
+    ecx = MEM32(0x2EB940);
+    MEM32(0x2EBEF4) = edx;
+    edx = MEM32(0x2EB944);
+    MEM32(0x3B807C) = ebx;
+    POP32(esp, ebx);
+    MEM32(0x2EBE94) = 0x19;
+    MEM32(0x2EBEF8) = eax;
+    MEM32(0x2EBEFC) = ecx;
+    MEM32(0x2EBF00) = edx;
+    MEM32(0x2EB8A0) = 5;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    esp += 4; { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret */
+
+loc_001A0416: ;
+    eax = MEM32(0x3B807C);
+    _fb = (uint32_t)(3) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
+    eax = eax - 3;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* sub result */
+    if ((_fa == 0)) goto loc_001A030E; /* je: equal / zero */
+
+loc_001A0424: ;
+    eax--;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fb = (_fa == 0x7FFFFFFFu); /* dec result/SF/OF; CF unchanged */
+    if ((_fa != 0)) goto loc_001A051C; /* jne: not equal / not zero */
+
+loc_001A042B: ;
+    POP32(esp, edi);
+    POP32(esp, ebx);
+    MEM32(0x2EB8A0) = 0xB;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    esp += 4; { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret */
+
+loc_001A043A: ;
+    eax = MEM32(0x2EB950);
+    ecx = MEM32(0x2EB954);
+    _fb = (uint32_t)(eax) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
+    ecx = ecx + eax;
+    _fa = (uint32_t)(ecx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
+    eax = MEM32(0x2EB958);
+    eax++;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fb = (_fa == 0x80000000u); /* inc result/SF/OF; CF unchanged */
+    MEM32(0x2EB954) = ecx;
+    MEM32(0x2EB958) = eax;
+
+loc_001A0458: ;
+    POP32(esp, edi);
+    POP32(esp, ebx);
+    MEM32(0x2EB8A0) = 0xB;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    esp += 4; { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret */
+
+loc_001A0467: ;
+    ecx = MEM32(0x3B8078);
+    PUSH32(esp, 0x001A0472u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0019CD50u, sub_0019CD50); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0019CD50 */
+
+loc_001A0472: ;
+    POP32(esp, edi);
+    POP32(esp, ebx);
+    MEM32(0x2EB948) = eax;
+    MEM32(0x2EB8A0) = 0xD;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    esp += 4; { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret */
+
+    ebx = 0; /* xor self */
+    _fa = (uint32_t)(ebx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* xor result */
+    _fb = (uint32_t)(4) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
+    esp = esp + 4;
+    _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(ebx) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, ebx (32-bit) */
+    MEM32(0x2EB8B8) = eax;
+    if (CMP_NE(_fa, _fb)) goto loc_001A04FD; /* jne: not equal / not zero */
+
+loc_001A049E: ;
+    PUSH32(esp, ebx);
+    PUSH32(esp, ebx);
+    ecx = esp + 0x14;
+    PUSH32(esp, ecx);
+    ecx = MEM32(0x3B8078);
+    PUSH32(esp, 0x2EB8A4);
+    MEM32(esp + 0x1C) = ebx;
+    PUSH32(esp, 0x001A04B9u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0019D450u, sub_0019D450); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0019D450 */
+
+loc_001A04B9: ;
+    _fb = (uint32_t)(2) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
+    eax = eax - 2;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* sub result */
+    if ((_fa == 0)) goto loc_001A04FD; /* je: equal / zero */
+
+loc_001A04BE: ;
+    eax = MEM32(0x2EB918);
+    ecx = MEM32(0x2EB954);
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(ecx) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, ecx (32-bit) */
+    MEM32(0x2EB8B4) = ebx;
+    if (CMP_BE(_fa, _fb)) goto loc_001A04F5; /* jbe: below or equal (unsigned <=) */
+
+loc_001A04D3: ;
+    _fb = (uint32_t)(ecx) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
+    eax = eax - ecx;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* sub result */
+    ecx = MEM32(esp + 0xC);
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(ecx) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, ecx (32-bit) */
+    MEM32(0x2EB95C) = eax;
+    if (CMP_BE(_fa, _fb)) goto loc_001A050C; /* jbe: below or equal (unsigned <=) */
+
+loc_001A04E2: ;
+    _fb = (uint32_t)(ecx) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
+    eax = eax - ecx;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* sub result */
+    MEM32(0x2EB8B8) = 8;
+    MEM32(0x2EB960) = eax;
+    goto loc_001A050C;
+
+loc_001A04F5: ;
+    MEM32(0x2EB8B8) = ebx;
+    goto loc_001A050C;
+
+loc_001A04FD: ;
+    eax = 1;
+    MEM32(0x2EB8B4) = eax;
+    MEM32(0x2EB8B8) = eax;
+
+loc_001A050C: ;
+    ecx = MEM32(0x2EB894);
+    edx = MEM32(ecx);
+    { uint32_t _icall_esp = g_esp;
+    PUSH32(esp, 0x2EB890);
+    { uint32_t _icall_target = MEM32(edx + 4); PUSH32(esp, 0x001A051Cu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, 0x001A0519u); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); } /* indirect call */
+    }
 
 loc_001A051C: ;
     POP32(esp, edi);

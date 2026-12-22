@@ -283,7 +283,8 @@ static void load_manifest(const char *pack_dir)
             } else {
                 Nv2aHdWideSlab tmp[32];
                 uint32_t n = 0;
-                char *tok = strtok(val, ";");
+                char *wsave = NULL;
+                char *tok = strtok_r(val, ";", &wsave);
                 while (tok && n < 32u) {
                     while (*tok == ' ' || *tok == '\t') tok++;
                     trim(tok);
@@ -319,7 +320,7 @@ static void load_manifest(const char *pack_dir)
                             }
                         }
                     }
-                    tok = strtok(NULL, ";");
+                    tok = strtok_r(NULL, ";", &wsave);
                 }
                 if (n > 0) {
                     Nv2aHdWideSlab *slabs = (Nv2aHdWideSlab *)malloc(n * sizeof(*slabs));
@@ -357,34 +358,52 @@ void nv2a_hdtex_init(const char *default_root)
 
     const char *packs = getenv("RECOMP_TEXTURE_PACKS");
     if (!packs || !*packs) packs = getenv("DEFJAM_TEXTURE_PACKS");
+    const char *lang_active = getenv("DEFJAM_LANG_ACTIVE");
+    int lang_es = (lang_active && strcasecmp(lang_active, "es") == 0);
 
     if (packs && *packs) {
         char buf[1024];
         snprintf(buf, sizeof buf, "%s", packs);
-        char *tok = strtok(buf, ";");
+        char *psave = NULL;
+        char *tok = strtok_r(buf, ";", &psave);
         while (tok) {
             while (*tok == ' ' || *tok == '\t') tok++;
             trim(tok);
             if (*tok && safe_rel_path(tok)) {
-                char dir[512];
-                snprintf(dir, sizeof dir, "%s/%s", root, tok);
-                load_manifest(dir);
+                if (strcasecmp(tok, "es-zarf") == 0 && !lang_es) {
+                    fprintf(stderr, "[hdtex] skipping language pack %s (lang=%s)\n",
+                            tok, lang_active ? lang_active : "en");
+                } else {
+                    char dir[512];
+                    snprintf(dir, sizeof dir, "%s/%s", root, tok);
+                    load_manifest(dir);
+                }
             }
-            tok = strtok(NULL, ";");
+            tok = strtok_r(NULL, ";", &psave);
         }
     } else {
         /* Auto-discover all packs with manifest.ini under root */
+        int found_es = 0;
         DIR *d = opendir(root);
         if (d) {
             struct dirent *de;
             while ((de = readdir(d)) != NULL) {
                 if (de->d_name[0] == '.')
                     continue;
+                if (strcasecmp(de->d_name, "es-zarf") == 0) {
+                    found_es = 1;
+                    continue; /* Load language pack last if active */
+                }
                 char dir[512];
                 snprintf(dir, sizeof dir, "%s/%s", root, de->d_name);
                 load_manifest(dir);
             }
             closedir(d);
+        }
+        if (found_es && lang_es) {
+            char dir[512];
+            snprintf(dir, sizeof dir, "%s/es-zarf", root);
+            load_manifest(dir);
         }
     }
 

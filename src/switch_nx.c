@@ -1141,6 +1141,49 @@ static void clk_apply(void)
         s_clk_thread_up = 1;
 }
 
+static void lang_auto_init(void)
+{
+    const char *ov = getenv("DEFJAM_LANG");
+    int want_es = -1;
+    SetLanguage sl = SetLanguage_ENUS;
+    u64 lcode = 0;
+
+    if (ov && ov[0]) {
+        if (strcasecmp(ov, "es") == 0 || strcasecmp(ov, "es-419") == 0 ||
+            strcasecmp(ov, "spanish") == 0)
+            want_es = 1;
+        else if (strcasecmp(ov, "en") == 0 || strcasecmp(ov, "english") == 0 ||
+                 strcmp(ov, "0") == 0)
+            want_es = 0;
+    }
+
+    if (want_es < 0) {
+        Result rc = setInitialize();
+        if (R_SUCCEEDED(rc)) {
+            if (R_SUCCEEDED(setGetSystemLanguage(&lcode)))
+                setMakeLanguage(lcode, &sl);
+            setExit();
+            want_es = (sl == SetLanguage_ES || sl == SetLanguage_ES419) ? 1 : 0;
+        } else {
+            want_es = 0;
+        }
+    }
+
+    const char *es_dir = DEFJAM_SWITCH_DIR "/mods/es-zarf/game";
+    const char *es_xbe = DEFJAM_SWITCH_DIR "/mods/es-zarf/game/default.xbe";
+    if (want_es && access(es_xbe, F_OK) == 0) {
+        setenv("DEFJAM_LANG_ACTIVE", "es", 1);
+        setenv("DEFJAM_LANG_DIR", es_dir, 1);
+        printf("[lang] Spanish active (lang=%d, override=%s) -> %s\n",
+               (int)sl, (ov && ov[0]) ? ov : "auto", es_dir);
+    } else {
+        setenv("DEFJAM_LANG_ACTIVE", "en", 1);
+        unsetenv("DEFJAM_LANG_DIR");
+        printf("[lang] English active (lang=%d, override=%s, want_es=%d)\n",
+               (int)sl, (ov && ov[0]) ? ov : "auto", want_es);
+    }
+}
+
 void switch_boot(void)
 {
     s_t0 = armGetSystemTick();
@@ -1175,6 +1218,7 @@ void switch_boot(void)
                (unsigned long)(total >> 20), (unsigned long)(used >> 20));
     }
     clk_apply();
+    lang_auto_init();
     loader_start();
     prof_start();
 }

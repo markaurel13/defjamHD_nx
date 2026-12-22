@@ -360,7 +360,13 @@ static int game_main(void)
     game_dir = getenv("DEFJAM_GAME_DIR");
     if (!game_dir || !game_dir[0])
         game_dir = DEFJAM_DEFAULT_GAME_DIR;
-    snprintf(xbe_path, sizeof(xbe_path), "%s/default.xbe", game_dir);
+    {
+        const char *lang_dir = getenv("DEFJAM_LANG_DIR");
+        if (lang_dir && lang_dir[0])
+            snprintf(xbe_path, sizeof(xbe_path), "%s/default.xbe", lang_dir);
+        else
+            snprintf(xbe_path, sizeof(xbe_path), "%s/default.xbe", game_dir);
+    }
 
     xbe_data = load_file(xbe_path, &xbe_size);
     if (!xbe_data) {

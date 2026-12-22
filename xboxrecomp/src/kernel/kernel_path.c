@@ -753,6 +753,35 @@ translate:
         }
         fix_case(host_path_buf, strlen(base_dir));
 
+        /* Optional language pack archive override (set by Switch auto-lang init). */
+        if (base_dir == s_game_dir) {
+            static int s_lang_checked = 0;
+            static const char *s_lang_dir = NULL;
+            if (!s_lang_checked) {
+                const char *ld = getenv("DEFJAM_LANG_DIR");
+                s_lang_dir = (ld && ld[0]) ? ld : NULL;
+                s_lang_checked = 1;
+            }
+            if (s_lang_dir) {
+                static const char *const k_lang_files[] = {
+                    "assets/misc.viv",
+                    "assets/subtitle.viv",
+                    "fonts/befonts.viv",
+                    "screens/screens.viv",
+                };
+                for (size_t li = 0; li < sizeof(k_lang_files) / sizeof(k_lang_files[0]); li++) {
+                    if (strcasecmp(remainder_posix, k_lang_files[li]) == 0) {
+                        char cand[MAX_PATH];
+                        snprintf(cand, sizeof(cand), "%s/%s", s_lang_dir, k_lang_files[li]);
+                        if (access(cand, F_OK) == 0) {
+                            snprintf(host_path_buf, buf_size, "%s", cand);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
         XBOX_TRACE(XBOX_LOG_PATH, "%s -> %s", xbox_path, host_path_buf);
         return TRUE;
     }
