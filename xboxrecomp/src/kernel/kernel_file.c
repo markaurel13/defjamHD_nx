@@ -139,6 +139,8 @@ static BOOL translate_obj_path(PXBOX_OBJECT_ATTRIBUTES ObjectAttributes,
     return xbox_translate_path(xbox_path, win_path, buf_size);
 }
 
+extern int xbox_path_is_known_missing(const char *host_path);
+
 NTSTATUS __stdcall xbox_NtCreateFile(
     PHANDLE FileHandle, ACCESS_MASK DesiredAccess,
     PXBOX_OBJECT_ATTRIBUTES ObjectAttributes, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
@@ -873,6 +875,8 @@ static int handle_stat(HANDLE h, int fd, struct stat *st)
     return fstat(fd, st);
 }
 
+extern int xbox_path_is_known_missing(const char *host_path);
+
 NTSTATUS __stdcall xbox_NtCreateFile(
     PHANDLE FileHandle, ACCESS_MASK DesiredAccess,
     PXBOX_OBJECT_ATTRIBUTES ObjectAttributes, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
@@ -889,6 +893,13 @@ NTSTATUS __stdcall xbox_NtCreateFile(
     if (!xbox_path || !xbox_translate_path(xbox_path, host_path, MAX_PATH)) {
         xbox_log(XBOX_LOG_ERROR, XBOX_LOG_FILE, "NtCreateFile: path translation failed");
         return STATUS_OBJECT_PATH_NOT_FOUND;
+    }
+    if (xbox_path_is_known_missing(host_path)) {
+        if (IoStatusBlock) {
+            IoStatusBlock->Status = STATUS_OBJECT_NAME_NOT_FOUND;
+            IoStatusBlock->Information = 0;
+        }
+        return STATUS_OBJECT_NAME_NOT_FOUND;
     }
 
     int fd;
@@ -975,6 +986,92 @@ static void io_account(size_t len, int seek, uint64_t ns)
     pthread_mutex_unlock(&s_io_lock);
 }
 
+#if defined(__SWITCH__)
+#define VIV_RA_SLOTS 4
+#define VIV_RA_SIZE  (128u * 1024u)
+typedef struct {
+    int      fd;
+    uint32_t path_hash;
+    int64_t  base;
+    size_t   len;
+    uint8_t  buf[VIV_RA_SIZE];
+} VivRaSlot;
+static VivRaSlot s_viv_ra[VIV_RA_SLOTS];
+static int       s_viv_ra_rr = 0;
+static pthread_mutex_t s_viv_ra_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int is_viv_path(const char *p, uint32_t *out_hash)
+{
+    if (!p) return 0;
+    size_t n = strlen(p);
+    if (n < 4) return 0;
+    const char *e = p + n - 4;
+    if (!(e[0] == '.' && (e[1] == 'v' || e[1] == 'V') &&
+          (e[2] == 'i' || e[2] == 'I') && (e[3] == 'v' || e[3] == 'V')))
+        return 0;
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) {
+        h ^= (uint8_t)p[i];
+        h *= 16777619u;
+    }
+    *out_hash = h;
+    return 1;
+}
+
+static ssize_t viv_ra_read(int fd, uint32_t ph, void *buf, size_t len)
+{
+    off_t cur_off = lseek(fd, 0, SEEK_CUR);
+    if (cur_off < 0)
+        return host_read(fd, buf, len);
+    int64_t cur = (int64_t)cur_off;
+    size_t done = 0;
+
+    pthread_mutex_lock(&s_viv_ra_lock);
+    VivRaSlot *slot = NULL;
+    for (int i = 0; i < VIV_RA_SLOTS; i++) {
+        if (s_viv_ra[i].fd == fd && s_viv_ra[i].path_hash == ph && s_viv_ra[i].len > 0) {
+            slot = &s_viv_ra[i];
+            break;
+        }
+    }
+    if (!slot) {
+        slot = &s_viv_ra[s_viv_ra_rr++ % VIV_RA_SLOTS];
+        slot->fd = fd;
+        slot->path_hash = ph;
+        slot->len = 0;
+    }
+
+    while (done < len) {
+        if (slot->len > 0 && cur >= slot->base && cur < slot->base + (int64_t)slot->len) {
+            size_t avail = (size_t)(slot->base + (int64_t)slot->len - cur);
+            size_t want = len - done;
+            size_t copy = want < avail ? want : avail;
+            memcpy((uint8_t *)buf + done, slot->buf + (size_t)(cur - slot->base), copy);
+            done += copy;
+            cur += (int64_t)copy;
+            continue;
+        }
+        /* Refill 128 KB starting at cur */
+        if (lseek(fd, (off_t)cur, SEEK_SET) < 0)
+            break;
+        ssize_t got = host_read(fd, slot->buf, VIV_RA_SIZE);
+        if (got <= 0) {
+            slot->len = 0;
+            if (!done) {
+                pthread_mutex_unlock(&s_viv_ra_lock);
+                return got;
+            }
+            break;
+        }
+        slot->base = cur;
+        slot->len = (size_t)got;
+    }
+    lseek(fd, (off_t)cur, SEEK_SET);
+    pthread_mutex_unlock(&s_viv_ra_lock);
+    return (ssize_t)done;
+}
+#endif
+
 NTSTATUS __stdcall xbox_NtReadFile(
     HANDLE FileHandle, HANDLE Event, PIO_APC_ROUTINE ApcRoutine, PVOID ApcContext,
     PXBOX_IO_STATUS_BLOCK IoStatusBlock, PVOID Buffer, ULONG Length,
@@ -1007,7 +1104,14 @@ NTSTATUS __stdcall xbox_NtReadFile(
 #endif
     }
     uint64_t t0 = s_io_stats ? io_now_ns() : 0;
-    ssize_t n = host_read(fd, Buffer, Length);
+    ssize_t n;
+#if defined(__SWITCH__)
+    uint32_t _vph = 0;
+    if (!ByteOffset && Length > 0 && Length <= 32768u && is_viv_path(w32_handle_path(FileHandle), &_vph))
+        n = viv_ra_read(fd, _vph, Buffer, Length);
+    else
+#endif
+        n = host_read(fd, Buffer, Length);
     if (s_io_stats)
         io_account(n > 0 ? (size_t)n : 0, ByteOffset && ByteOffset->QuadPart >= 0,
                    io_now_ns() - t0);
@@ -1278,6 +1382,8 @@ NTSTATUS __stdcall xbox_NtQueryFullAttributesFile(
     const char* xbox_path = get_xbox_path(ObjectAttributes);
     if (!xbox_path || !xbox_translate_path(xbox_path, host_path, MAX_PATH))
         return STATUS_OBJECT_PATH_NOT_FOUND;
+    if (xbox_path_is_known_missing(host_path))
+        return STATUS_OBJECT_NAME_NOT_FOUND;
     if (stat(host_path, &st) != 0)
         return STATUS_OBJECT_NAME_NOT_FOUND;
 

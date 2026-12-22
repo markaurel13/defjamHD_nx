@@ -16,6 +16,7 @@
 
 #include "uam_api.h"
 
+#include <cerrno>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -82,38 +83,97 @@ void load_cache_locked(const char *path) {
     if (!fp)
         return;
 
+    std::fseek(fp, 0, SEEK_END);
+    long file_size = std::ftell(fp);
+    std::fseek(fp, 0, SEEK_SET);
+
     char magic[4];
     uint32_t ver = 0, flags = 0;
     if (std::fread(magic, 1, 4, fp) != 4 ||
         std::memcmp(magic, kCacheMagic, 4) != 0 ||
         std::fread(&ver, 4, 1, fp) != 1 || ver != kCacheVersion ||
         std::fread(&flags, 4, 1, fp) != 1 || flags != kDefaultBanjoFlags) {
-        std::fprintf(stderr, "[nv2a_dk] shader cache %s incompatible or corrupt; rebuilding\n", path);
+        std::fprintf(stderr, "[nv2a_dk] shader cache %s incompatible or corrupt (size=%ld ver=%u flags=%u); rebuilding\n",
+                     path, file_size, ver, flags);
         std::fclose(fp);
         return;
     }
 
     size_t loaded = 0;
+    size_t rec = 0;
+    bool corrupt = false;
+    long corrupt_off = file_size;
     while (true) {
+        long off = std::ftell(fp);
         uint64_t key = 0;
         uint32_t stage = 0, size = 0;
-        if (std::fread(&key, 8, 1, fp) != 1)
+        size_t rk = std::fread(&key, 8, 1, fp);
+        if (rk != 1) {
+            if (off != file_size) {
+                std::fprintf(stderr, "[nv2a_dk] cache stop at rec=%zu off=%ld/%ld reason=key_short(%zu)\n",
+                             rec, off, file_size, rk);
+                corrupt = true;
+                corrupt_off = off;
+            }
             break;
-        if (std::fread(&stage, 4, 1, fp) != 1 ||
-            std::fread(&size, 4, 1, fp) != 1 ||
-            size < 64 || size > 16u * 1024u * 1024u) {
+        }
+        size_t rst = std::fread(&stage, 4, 1, fp);
+        size_t rsz = std::fread(&size, 4, 1, fp);
+        if (rst != 1 || rsz != 1 || size < 64 || size > 16u * 1024u * 1024u) {
+            std::fprintf(stderr, "[nv2a_dk] cache stop at rec=%zu off=%ld/%ld key=%016llx reason=bad_hdr(rst=%zu rsz=%zu stage=%u size=%u)\n",
+                         rec, off, file_size, (unsigned long long)key, rst, rsz, stage, size);
+            corrupt = true;
+            corrupt_off = off;
             break;
         }
         std::vector<uint8_t> buf(size);
-        if (std::fread(buf.data(), 1, size, fp) != size)
+        size_t rb = std::fread(buf.data(), 1, size, fp);
+        if (rb != size) {
+            std::fprintf(stderr, "[nv2a_dk] cache stop at rec=%zu off=%ld/%ld key=%016llx reason=body_short(%zu/%u)\n",
+                         rec, off, file_size, (unsigned long long)key, rb, size);
+            corrupt = true;
+            corrupt_off = off;
             break;
-        if (std::memcmp(buf.data(), "DKSH", 4) != 0)
+        }
+        rec++;
+        if (std::memcmp(buf.data(), "DKSH", 4) != 0) {
+            std::fprintf(stderr, "[nv2a_dk] cache skip rec=%zu off=%ld key=%016llx reason=bad_magic(%02x%02x%02x%02x)\n",
+                         rec - 1, off, (unsigned long long)key,
+                         buf[0], buf[1], buf[2], buf[3]);
+            corrupt = true;
             continue;
+        }
         g_cache[key] = CacheEntry{stage, std::move(buf)};
         loaded++;
     }
     std::fclose(fp);
-    std::fprintf(stderr, "[nv2a_dk] loaded %zu cached DKSH shaders from %s\n", loaded, path);
+    std::fprintf(stderr, "[nv2a_dk] loaded %zu cached DKSH shaders from %s (file_size=%ld)\n",
+                 loaded, path, file_size);
+
+    if (corrupt) {
+        FILE *out = std::fopen(path, "wb");
+        if (out) {
+            std::fwrite(kCacheMagic, 1, 4, out);
+            std::fwrite(&kCacheVersion, 4, 1, out);
+            std::fwrite(&kDefaultBanjoFlags, 4, 1, out);
+            for (const auto &kv : g_cache) {
+                uint64_t k = kv.first;
+                uint32_t st = kv.second.stage;
+                uint32_t sz = static_cast<uint32_t>(kv.second.dksh.size());
+                std::fwrite(&k, 8, 1, out);
+                std::fwrite(&st, 4, 1, out);
+                std::fwrite(&sz, 4, 1, out);
+                std::fwrite(kv.second.dksh.data(), 1, sz, out);
+            }
+            std::fflush(out);
+            long new_size = std::ftell(out);
+            std::fclose(out);
+            std::fprintf(stderr, "[nv2a_dk] auto-repaired corrupt cache %s: kept %zu valid shaders (%ld -> %ld bytes, corrupt_off=%ld)\n",
+                         path, g_cache.size(), file_size, new_size, corrupt_off);
+        } else {
+            std::fprintf(stderr, "[nv2a_dk] failed to rewrite corrupt cache %s errno=%d\n", path, errno);
+        }
+    }
 }
 
 void append_cache_locked(uint64_t key, uint32_t stage, const std::vector<uint8_t> &dksh) {
@@ -134,19 +194,39 @@ void append_cache_locked(uint64_t key, uint32_t stage, const std::vector<uint8_t
             std::fclose(test);
         }
         g_cache_fp = std::fopen(g_cache_path.c_str(), need_header ? "wb" : "ab");
-        if (!g_cache_fp)
+        if (!g_cache_fp) {
+            std::fprintf(stderr, "[nv2a_dk] cache append fopen(%s, %s) failed errno=%d\n",
+                         g_cache_path.c_str(), need_header ? "wb" : "ab", errno);
             return;
+        }
         if (need_header) {
-            std::fwrite(kCacheMagic, 1, 4, g_cache_fp);
-            std::fwrite(&kCacheVersion, 4, 1, g_cache_fp);
-            std::fwrite(&kDefaultBanjoFlags, 4, 1, g_cache_fp);
+            size_t w1 = std::fwrite(kCacheMagic, 1, 4, g_cache_fp);
+            size_t w2 = std::fwrite(&kCacheVersion, 4, 1, g_cache_fp);
+            size_t w3 = std::fwrite(&kDefaultBanjoFlags, 4, 1, g_cache_fp);
+            if (w1 != 4 || w2 != 1 || w3 != 1) {
+                std::fprintf(stderr, "[nv2a_dk] cache header write failed errno=%d\n", errno);
+                std::fclose(g_cache_fp);
+                g_cache_fp = nullptr;
+                return;
+            }
         }
     }
     uint32_t size = static_cast<uint32_t>(dksh.size());
-    std::fwrite(&key, 8, 1, g_cache_fp);
-    std::fwrite(&stage, 4, 1, g_cache_fp);
-    std::fwrite(&size, 4, 1, g_cache_fp);
-    std::fwrite(dksh.data(), 1, size, g_cache_fp);
+    size_t wk = std::fwrite(&key, 8, 1, g_cache_fp);
+    size_t ws = std::fwrite(&stage, 4, 1, g_cache_fp);
+    size_t wz = std::fwrite(&size, 4, 1, g_cache_fp);
+    size_t wd = std::fwrite(dksh.data(), 1, size, g_cache_fp);
+    int fl = std::fflush(g_cache_fp);
+    long pos = std::ftell(g_cache_fp);
+    int cl = std::fclose(g_cache_fp);
+    g_cache_fp = nullptr;
+    if (wk != 1 || ws != 1 || wz != 1 || wd != size || fl != 0 || cl != 0) {
+        std::fprintf(stderr, "[nv2a_dk] cache append failed key=%016llx wk=%zu ws=%zu wz=%zu wd=%zu/%u fl=%d cl=%d errno=%d\n",
+                     (unsigned long long)key, wk, ws, wz, wd, size, fl, cl, errno);
+    } else if (g_compiled_count < 5 || (g_compiled_count % 10) == 0) {
+        std::fprintf(stderr, "[nv2a_dk] cache append #%zu key=%016llx stage=%u size=%u pos=%ld\n",
+                     g_compiled_count, (unsigned long long)key, stage, size, pos);
+    }
 }
 
 void worker_main(void *) {
@@ -293,8 +373,6 @@ extern "C" int nv2a_dk_uam_get_or_compile(uint64_t key, int stage, const char *g
     append_cache_locked(key, static_cast<uint32_t>(stage), job.dksh);
     g_cache[key] = CacheEntry{static_cast<uint32_t>(stage), std::move(job.dksh)};
     g_compiled_count++;
-    if ((g_compiled_count & 31) == 0 && g_cache_fp)
-        std::fflush(g_cache_fp);
     return 1;
 }
 

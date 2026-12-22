@@ -1348,7 +1348,8 @@ static uint32_t wide_slab_get(const char *path)
     if (!path || !*path)
         return 0;
     for (int i = 0; i < DK_MAX_WIDE_CACHE; i++) {
-        if (s_wide_cache[i].used && s_wide_cache[i].path == path)
+        if (s_wide_cache[i].used && s_wide_cache[i].path &&
+            strcmp(s_wide_cache[i].path, path) == 0)
             return s_wide_cache[i].desc_idx;
     }
     int slot = -1;
@@ -1359,8 +1360,15 @@ static uint32_t wide_slab_get(const char *path)
         return 0;
 
     Nv2aHdTexImage hd = {0};
+    uint64_t _sl0 = armGetSystemTick();
     if (!nv2a_hdtex_load_path(path, &hd))
         return 0;
+    s_diag_tex_uploads++;
+    double _sl_ms = (double)(armGetSystemTick() - _sl0) / 19200.0;
+    if (_sl_ms > 10.0) {
+        fprintf(stderr, "[nv2a_dk][SLAB] %.2fms %ux%u fmt=%u %s\n",
+                _sl_ms, hd.width, hd.height, (unsigned)hd.format, path);
+    }
 
     DkImageFormat dkfmt = DkImageFormat_RGBA8_Unorm;
     switch (hd.format) {
@@ -1731,12 +1739,21 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
 
     /* Generate alpha-weighted box mipmaps for static original RGBA8 textures
      * (fixes UI/text aliasing). Skip for dynamic/streaming textures updated
-     * in-place (reuse_slot >= 0, e.g. .mad video frames) and ALWAYS compute
-     * mip levels in CPU-cached RAM before one sequential copy to CpuUncached
-     * stg_cpu (reading back from CpuUncached costs 200+ cycles/byte!). */
+     * in-place (reuse_slot >= 0, e.g. .mad video frames) or repeatedly
+     * re-uploaded at the same VA with changing content (e.g. c=06 256x256
+     * va=80E68800 which otherwise spends ~8 ms/upload on CPU mipmaps). */
+    int is_dynamic_va = 0;
+    if (reuse_slot < 0 && !is_hd && dkfmt == DkImageFormat_RGBA8_Unorm) {
+        for (int k = 0; k < DK_MAX_TEX; k++) {
+            if (s_tex_cache[k].used && s_tex_cache[k].va == va && s_tex_cache[k].w == w && s_tex_cache[k].h == h) {
+                is_dynamic_va = 1;
+                break;
+            }
+        }
+    }
     uint32_t gen_mips = up_mips;
     uint32_t total_up_sz = up_sz;
-    if (reuse_slot < 0 && !is_hd && dkfmt == DkImageFormat_RGBA8_Unorm && up_mips == 1 && up_ptr &&
+    if (reuse_slot < 0 && !is_dynamic_va && !is_hd && dkfmt == DkImageFormat_RGBA8_Unorm && up_mips == 1 && up_ptr &&
         up_w >= 8u && up_h >= 8u && up_w <= 2048u && up_h <= 2048u) {
         uint32_t mw = up_w, mh = up_h;
         size_t tot = (size_t)mw * mh * 4u;
@@ -1780,10 +1797,16 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
                         const uint8_t *p3 = p2 + 4u;
                         uint32_t a0 = p0[3], a1 = p1[3], a2 = p2[3], a3 = p3[3];
                         uint32_t asum = a0 + a1 + a2 + a3;
-                        if (asum > 0u) {
-                            o[0] = (uint8_t)((p0[0]*a0 + p1[0]*a1 + p2[0]*a2 + p3[0]*a3 + (asum >> 1)) / asum);
-                            o[1] = (uint8_t)((p0[1]*a0 + p1[1]*a1 + p2[1]*a2 + p3[1]*a3 + (asum >> 1)) / asum);
-                            o[2] = (uint8_t)((p0[2]*a0 + p1[2]*a1 + p2[2]*a2 + p3[2]*a3 + (asum >> 1)) / asum);
+                        if (asum == 1020u) {
+                            o[0] = (uint8_t)((p0[0] + p1[0] + p2[0] + p3[0] + 2u) >> 2);
+                            o[1] = (uint8_t)((p0[1] + p1[1] + p2[1] + p3[1] + 2u) >> 2);
+                            o[2] = (uint8_t)((p0[2] + p1[2] + p2[2] + p3[2] + 2u) >> 2);
+                            o[3] = 255u;
+                        } else if (asum > 0u) {
+                            uint32_t inv = (1u << 16) / asum;
+                            o[0] = (uint8_t)(((p0[0]*a0 + p1[0]*a1 + p2[0]*a2 + p3[0]*a3) * inv + (1u << 15)) >> 16);
+                            o[1] = (uint8_t)(((p0[1]*a0 + p1[1]*a1 + p2[1]*a2 + p3[1]*a3) * inv + (1u << 15)) >> 16);
+                            o[2] = (uint8_t)(((p0[2]*a0 + p1[2]*a1 + p2[2]*a2 + p3[2]*a3) * inv + (1u << 15)) >> 16);
                             o[3] = (uint8_t)((asum + 2u) >> 2);
                         } else {
                             o[0] = (uint8_t)((p0[0] + p1[0] + p2[0] + p3[0] + 2u) >> 2);
@@ -2701,7 +2724,29 @@ static void dk_flip(void)
     s_fps_frames++;
 
     if (s_fps_log) {
+        static uint64_t s_prev_pres_tick = 0;
+        static uint32_t s_pace_gt18 = 0, s_pace_gt20 = 0, s_pace_gt25 = 0, s_pace_gt33 = 0;
+        static uint32_t s_hist[8] = {0}; /* <15, 15-16, 16-17.5, 17.5-18.5, 18.5-20, 20-25, 25-33, >33 */
+        static double s_pace_max_ms = 0.0, s_pace_min_ms = 9999.0;
         uint64_t now = armGetSystemTick();
+        if (s_prev_pres_tick) {
+            double fms = (double)(now - s_prev_pres_tick) / 19200.0;
+            if (fms > s_pace_max_ms) s_pace_max_ms = fms;
+            if (fms < s_pace_min_ms) s_pace_min_ms = fms;
+            if      (fms < 15.0) s_hist[0]++;
+            else if (fms < 16.0) s_hist[1]++;
+            else if (fms < 17.5) s_hist[2]++;
+            else if (fms < 18.5) s_hist[3]++;
+            else if (fms < 20.0) s_hist[4]++;
+            else if (fms < 25.0) s_hist[5]++;
+            else if (fms < 33.0) s_hist[6]++;
+            else                 s_hist[7]++;
+            if (fms > 18.0) s_pace_gt18++;
+            if (fms > 20.0) s_pace_gt20++;
+            if (fms > 25.0) s_pace_gt25++;
+            if (fms > 33.0) s_pace_gt33++;
+        }
+        s_prev_pres_tick = now;
         double dt = (double)(now - s_fps_t0) / 19200000.0;
         if (dt >= 10.0) {
             int rt_cnt = 0;
@@ -2749,6 +2794,15 @@ static void dk_flip(void)
                 fprintf(stderr, "[nv2a_dk][WAIT] ms: fence=%.0f acq=%.0f pres=%.0f draw=%.0f outside=%.0f wall=%.0f\n",
                         fence_ms, acq_ms, pres_ms, draw_ms, out_ms, wall_ms);
             }
+            fprintf(stderr, "[nv2a_dk][PACE] >18=%u >20=%u >25=%u >33=%u max=%.2fms\n",
+                    s_pace_gt18, s_pace_gt20, s_pace_gt25, s_pace_gt33, s_pace_max_ms);
+            fprintf(stderr, "[nv2a_dk][HIST] <15=%u 15-16=%u 16-17.5=%u 17.5-18.5=%u 18.5-20=%u 20-25=%u 25-33=%u >33=%u min=%.2f max=%.2f\n",
+                    s_hist[0], s_hist[1], s_hist[2], s_hist[3], s_hist[4], s_hist[5], s_hist[6], s_hist[7],
+                    s_pace_min_ms < 9998.0 ? s_pace_min_ms : 0.0, s_pace_max_ms);
+            memset(s_hist, 0, sizeof s_hist);
+            s_pace_min_ms = 9999.0;
+            s_pace_gt18 = s_pace_gt20 = s_pace_gt25 = s_pace_gt33 = 0;
+            s_pace_max_ms = 0.0;
             if (s_diag_gpu_frames) {
                 double sc_ms = s_diag_gpu_scene_ns / 1e6;
                 double fl_ms = s_diag_gpu_flip_ns / 1e6;

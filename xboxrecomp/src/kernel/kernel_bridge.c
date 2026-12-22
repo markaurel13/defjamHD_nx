@@ -2910,6 +2910,17 @@ static long long vb_now_us(void)
 
 static long long     s_vb_next_us;                /* when the next vblank is due */
 static volatile LONG s_vb_count;                  /* vblanks delivered */
+static uint64_t      s_last_hw_vsync_seq;         /* last consumed Switch hw VSync sequence */
+
+extern uint64_t xbox_nx_vsync_seq(void);
+extern HANDLE xbox_irq_line_event(void);
+
+void xbox_hw_vsync_notify(void)
+{
+    HANDLE ev = xbox_irq_line_event();
+    if (ev)
+        SetEvent(ev);
+}
 
 /* For the fps reports: "vblank 59.9 Hz" since the previous call, dt s ago. */
 void xbox_vblank_report(double dt, char *buf, size_t n)
@@ -2941,6 +2952,17 @@ static void kernel_vblank_tick(void)
         return;
 
     now = vb_now_us();
+    {
+        uint64_t hw_seq = xbox_nx_vsync_seq();
+        if (hw_seq) {
+            if (hw_seq == s_last_hw_vsync_seq)
+                return;
+            s_last_hw_vsync_seq = hw_seq;
+            s_vb_next_us = now + 16667;
+            InterlockedIncrement(&s_vb_count);
+            goto deliver_vblank;
+        }
+    }
     if (!s_vb_next_us)
         s_vb_next_us = now;
     if (now < s_vb_next_us)
@@ -2951,6 +2973,7 @@ static void kernel_vblank_tick(void)
         s_vb_next_us += VBLANK_PERIOD_US;         /* on time: no drift */
     InterlockedIncrement(&s_vb_count);
 
+deliver_vblank:
     if (!xbox_GetConnectedInterrupt(NV2A_VECTOR))
         return;
 
@@ -3049,6 +3072,20 @@ static void kernel_drain_dpcs(void)
         if (g_dpc_head == g_dpc_tail) {
             dpc_unlock();
             break;
+        }
+        /* Always run the vblank/flip-retire DPC ahead of slower DPCs (e.g. 0x00284476). */
+        int pick = g_dpc_head;
+        if (g_vblank_dpc && g_dpc_queue[pick].dpc != g_vblank_dpc) {
+            for (int idx = (g_dpc_head + 1) % XBOX_MAX_PENDING_DPC;
+                 idx != g_dpc_tail;
+                 idx = (idx + 1) % XBOX_MAX_PENDING_DPC) {
+                if (g_dpc_queue[idx].dpc == g_vblank_dpc) {
+                    PendingDpc tmp = g_dpc_queue[g_dpc_head];
+                    g_dpc_queue[g_dpc_head] = g_dpc_queue[idx];
+                    g_dpc_queue[idx] = tmp;
+                    break;
+                }
+            }
         }
         d = g_dpc_queue[g_dpc_head];
         g_dpc_head = (g_dpc_head + 1) % XBOX_MAX_PENDING_DPC;
@@ -3297,6 +3334,10 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
 
     (void)unused;
     xbox_guest_pin(1);             /* DPCs and vblank: interrupt-like, guest core */
+    {
+        extern void xbox_nx_raise_host_thread(void);
+        xbox_nx_raise_host_thread(); /* keep 60 Hz vblank timer above Horizon priority 59 */
+    }
     if (slot < 0) {
         fprintf(stderr, "  [KERNEL] timer thread has no worker stack; "
                         "timer DPCs will not run\n");
@@ -3335,10 +3376,14 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
          * a raised section. */
         pending_start_flush(0); /* threads whose creator made no further call */
         xbox_KfRaiseIrql(DISPATCH_LEVEL);
+        xbox_gil_enter();
+        t_gil_nopreempt++;
         kernel_vblank_tick();  /* the GPU's frame clock */
         kernel_ptimer_tick();  /* the GPU's alarm: SetTimerCallback */
         kernel_service_irqs(); /* device interrupts; their DPCs drain below */
         kernel_drain_dpcs();   /* deferred work, before due timers */
+        t_gil_nopreempt--;
+        xbox_gil_leave();
         now = (long long)GetTickCount64();
 
         for (i = 0; i < XBOX_MAX_TIMERS; i++) {

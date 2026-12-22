@@ -333,12 +333,19 @@ static void perf_report(void)
     }
 }
 
+static volatile int s_sys_core = -1;
+
 static void *log_flusher(void *arg)
 {
     unsigned n = 0;
+    int pinned = 0;
     (void)arg;
     for (;;) {
         svcSleepThread(500000000ull);
+        if (!pinned && s_sys_core >= 0) {
+            svcSetThreadCoreMask(CUR_THREAD_HANDLE, s_sys_core, 1u << s_sys_core);
+            pinned = 1;
+        }
         if (s_log_off)
             break;
         if (++n % 20 == 0)
@@ -914,7 +921,7 @@ static void prof_start(void)
     if ((e = getenv("RECOMP_NX_PROFILE_AFTER")) && atoi(e) > 0)
         s_prof_after = (u64)atoi(e) * armGetSystemTickFreq();
     /* 0x2A: above every game and host thread, so it runs on time. */
-    if (R_FAILED(threadCreate(&t, prof_thread, NULL, NULL, 0x4000, 0x2A, -2))
+    if (R_FAILED(threadCreate(&t, prof_thread, NULL, NULL, 0x4000, 0x2A, s_sys_core >= 0 ? s_sys_core : -2))
         || R_FAILED(threadStart(&t))) {
         fprintf(stderr, "[prof] could not start the profiler thread\n");
         return;
@@ -1099,7 +1106,7 @@ static void clk_apply(void)
 
     if (gpu_via_apm) {
         atexit(clk_restore);
-        if (R_SUCCEEDED(threadCreate(&s_clk_thread, clk_keeper, NULL, NULL, 0x4000, 0x3F, -2))
+        if (R_SUCCEEDED(threadCreate(&s_clk_thread, clk_keeper, NULL, NULL, 0x4000, 0x3F, s_sys_core >= 0 ? s_sys_core : -2))
             && R_SUCCEEDED(threadStart(&s_clk_thread)))
             s_clk_thread_up = 1;
         return;
@@ -1136,9 +1143,85 @@ static void clk_apply(void)
                R_FAILED(rc) ? " -- refused" : "");
     }
     atexit(clk_restore);
-    if (R_SUCCEEDED(threadCreate(&s_clk_thread, clk_keeper, NULL, NULL, 0x4000, 0x3F, -2))
+    if (R_SUCCEEDED(threadCreate(&s_clk_thread, clk_keeper, NULL, NULL, 0x4000, 0x3F, s_sys_core >= 0 ? s_sys_core : -2))
         && R_SUCCEEDED(threadStart(&s_clk_thread)))
         s_clk_thread_up = 1;
+}
+
+#include "forwarder_npdm.inc"
+
+static void core_four_init(void)
+{
+    u64 mask = 0, program = 0;
+    int ncores = 0;
+    const char *env_fc = getenv("DEFJAM_FOUR_CORES");
+    int want_fc = !(env_fc && *env_fc == '0');
+
+    if (R_FAILED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) || mask == 0)
+        mask = 0x7;
+    mask &= 0xF;
+    ncores = __builtin_popcountll(mask);
+    if (ncores >= 4)
+        s_sys_core = 3;
+
+    if (R_FAILED(svcGetInfo(&program, InfoType_ProgramId, CUR_PROCESS_HANDLE, 0)))
+        program = 0;
+
+    printf("[core] core_mask=0x%llX (%d cores), sys_core=%d, program_id=%016llX\n",
+           (unsigned long long)mask, ncores, s_sys_core, (unsigned long long)program);
+
+    /* Auto-forwarder rule: only touch non-retail program ids (outside 01xx...). */
+    if (!program || (program >> 56) == 0x01) {
+        printf("[core] forwarder NPDM skipped (not a custom forwarder id)\n");
+        return;
+    }
+
+    unsigned char npdm[sizeof(kForwarderNpdm)];
+    memcpy(npdm, kForwarderNpdm, sizeof npdm);
+    memcpy(npdm + kForwarderNpdmAci0 + 0x10, &program, 8);
+    memcpy(npdm + kForwarderNpdmAcid + 0x210, &program, 8);
+    memcpy(npdm + kForwarderNpdmAcid + 0x218, &program, 8);
+
+    char dir[96], path[128], part[96];
+    snprintf(dir, sizeof dir, "sdmc:/atmosphere/contents/%016llX/exefs", (unsigned long long)program);
+    snprintf(path, sizeof path, "%s/main.npdm", dir);
+
+    int ours = 0;
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        unsigned char have[sizeof(npdm) + 1];
+        size_t n = fread(have, 1, sizeof have, f);
+        fclose(f);
+        ours = (n == sizeof npdm && memcmp(have, npdm, sizeof npdm) == 0);
+        if (ours && want_fc) {
+            printf("[core] 4-core NPDM already in place: %s\n", path);
+            return;
+        }
+    }
+
+    if (!want_fc) {
+        if (ours) {
+            if (remove(path) == 0)
+                printf("[core] 4-core NPDM removed (next launch uses 3 cores): %s\n", path);
+            else
+                printf("[core] failed to remove 4-core NPDM: %s\n", path);
+        }
+        return;
+    }
+
+    mkdir("sdmc:/atmosphere", 0777);
+    mkdir("sdmc:/atmosphere/contents", 0777);
+    snprintf(part, sizeof part, "sdmc:/atmosphere/contents/%016llX", (unsigned long long)program);
+    mkdir(part, 0777);
+    mkdir(dir, 0777);
+    f = fopen(path, "wb");
+    if (f && fwrite(npdm, 1, sizeof npdm, f) == sizeof npdm) {
+        fclose(f);
+        printf("[core] wrote 4-core NPDM (relaunch forwarder for 4 cores): %s\n", path);
+    } else {
+        if (f) fclose(f);
+        printf("[core] failed to write 4-core NPDM: %s\n", path);
+    }
 }
 
 static void lang_auto_init(void)
@@ -1184,6 +1267,94 @@ static void lang_auto_init(void)
     }
 }
 
+static ViDisplay s_vi_disp;
+static int       s_vi_disp_valid;
+static Event     s_vi_vsync;
+static Thread    s_vsync_thread;
+static volatile u64 s_hw_vsync_seq;
+static int       s_vsync_started;
+
+extern Result __real_viOpenDisplay(const char *display_name, ViDisplay *display);
+Result __wrap_viOpenDisplay(const char *display_name, ViDisplay *display)
+{
+    Result rc = __real_viOpenDisplay(display_name, display);
+    if (R_SUCCEEDED(rc) && display && display_name && strcmp(display_name, "Default") == 0) {
+        s_vi_disp = *display;
+        s_vi_disp_valid = 1;
+    }
+    return rc;
+}
+
+extern void xbox_hw_vsync_notify(void);
+
+u64 xbox_nx_vsync_seq(void)
+{
+    return __atomic_load_n(&s_hw_vsync_seq, __ATOMIC_ACQUIRE);
+}
+
+static void vsync_thread_fn(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        Result rc = eventWait(&s_vi_vsync, UINT64_MAX);
+        if (R_SUCCEEDED(rc)) {
+            __atomic_add_fetch(&s_hw_vsync_seq, 1, __ATOMIC_RELEASE);
+            xbox_hw_vsync_notify();
+        } else {
+            svcSleepThread(1000000ULL);
+        }
+    }
+}
+
+static void vsync_start(void)
+{
+    if (s_vsync_started)
+        return;
+    const char *env = getenv("DEFJAM_HW_VSYNC");
+    if (env && *env == '0') {
+        printf("[vsync] hardware VSync disabled (DEFJAM_HW_VSYNC=0)\n");
+        return;
+    }
+    Result rc = 0;
+    int owned_disp = 0;
+    if (!s_vi_disp_valid) {
+        rc = viInitialize(ViServiceType_Default);
+        if (R_FAILED(rc)) {
+            printf("[vsync] viInitialize failed: 0x%X (fallback to sw timer)\n", rc);
+            return;
+        }
+        rc = viOpenDefaultDisplay(&s_vi_disp);
+        if (R_FAILED(rc)) {
+            printf("[vsync] viOpenDefaultDisplay failed: 0x%X (fallback to sw timer)\n", rc);
+            return;
+        }
+        s_vi_disp_valid = 1;
+        owned_disp = 1;
+    } else {
+        printf("[vsync] reusing libnx default ViDisplay (id=%lu)\n",
+               (unsigned long)s_vi_disp.display_id);
+    }
+    rc = viGetDisplayVsyncEvent(&s_vi_disp, &s_vi_vsync);
+    if (R_FAILED(rc)) {
+        printf("[vsync] viGetDisplayVsyncEvent failed: 0x%X (fallback to sw timer)\n", rc);
+        if (owned_disp)
+            viCloseDisplay(&s_vi_disp);
+        return;
+    }
+    rc = threadCreate(&s_vsync_thread, vsync_thread_fn, NULL, NULL, 0x4000, 0x2A,
+                      s_sys_core >= 0 ? s_sys_core : -2);
+    if (R_FAILED(rc) || R_FAILED(threadStart(&s_vsync_thread))) {
+        printf("[vsync] thread start failed: 0x%X (fallback to sw timer)\n", rc);
+        eventClose(&s_vi_vsync);
+        if (owned_disp)
+            viCloseDisplay(&s_vi_disp);
+        return;
+    }
+    s_vsync_started = 1;
+    printf("[vsync] hardware VSync event thread started on core %d (prio 0x2A)\n",
+           s_sys_core >= 0 ? s_sys_core : -2);
+}
+
 void switch_boot(void)
 {
     s_t0 = armGetSystemTick();
@@ -1217,6 +1388,8 @@ void switch_boot(void)
                         : "applet mode: launch via a game title (hold R) for full memory",
                (unsigned long)(total >> 20), (unsigned long)(used >> 20));
     }
+    core_four_init();
+    vsync_start();
     clk_apply();
     lang_auto_init();
     loader_start();

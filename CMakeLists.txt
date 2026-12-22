@@ -139,6 +139,8 @@ if(NINTENDO_SWITCH)
     if(DEFJAM_DEKO3D)
         # Pure bare-metal Deko3D + patched uam + direct libnx audout: NO Mesa, NO EGL, NO SDL audio wraps!
         target_link_libraries(${PROJECT_NAME} PRIVATE deko3d uamlib png16 z nx m stdc++)
+        target_link_options(${PROJECT_NAME} PRIVATE
+            "LINKER:--wrap=viOpenDisplay")
     elseif(DEFJAM_VULKAN)
         # No GL: SDL is only the audio output; NVK comes with nv2a_vk.
         target_link_libraries(${PROJECT_NAME} PRIVATE nx m)

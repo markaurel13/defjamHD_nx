@@ -507,6 +507,7 @@ translate:
 #include <sys/types.h>
 #include <dirent.h>
 #include <errno.h>
+#include <pthread.h>
 
 static char s_game_dir[MAX_PATH];
 static char s_save_dir[MAX_PATH];
@@ -624,13 +625,98 @@ void xbox_path_init(const char* game_dir, const char* save_dir)
  * STATUS_OBJECT_NAME_NOT_FOUND. Components that already exist cost one
  * stat; a component with no match anywhere is left as written, so a create
  * still creates the name the title asked for. */
-static void fix_case(char *path, size_t base_len)
+/* Negative lookup cache for read-only game disc (s_game_dir): avoids
+ * repeated SD opendir()/readdir() scans when the title probes missing
+ * SFX/speech files (e.g. sfx/csmall.ast, sfx/randomr.ast) on every hit. */
+#define GAME_MISS_HT_SZ 512u
+#define GAME_MISS_LEN   256u
+static char s_miss_paths[GAME_MISS_HT_SZ][GAME_MISS_LEN];
+static uint32_t s_miss_count = 0;
+static pthread_mutex_t s_miss_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static uint32_t miss_hash_ci(const char *s)
+{
+    uint32_t h = 2166136261u;
+    while (*s) {
+        unsigned char c = (unsigned char)*s++;
+        if (c >= 'A' && c <= 'Z') c += 32;
+        h ^= c;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static int miss_cache_has_unlocked(const char *path)
+{
+    uint32_t idx = miss_hash_ci(path) & (GAME_MISS_HT_SZ - 1u);
+    for (uint32_t step = 0; step < 16u; step++) {
+        uint32_t pos = (idx + step) & (GAME_MISS_HT_SZ - 1u);
+        if (!s_miss_paths[pos][0])
+            return 0;
+        if (strcasecmp(s_miss_paths[pos], path) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int miss_cache_has(const char *path)
+{
+    int hit;
+    pthread_mutex_lock(&s_miss_lock);
+    hit = miss_cache_has_unlocked(path);
+    pthread_mutex_unlock(&s_miss_lock);
+    return hit;
+}
+
+static void miss_cache_add(const char *path)
+{
+    size_t len = strlen(path);
+    if (!len || len >= GAME_MISS_LEN)
+        return;
+    pthread_mutex_lock(&s_miss_lock);
+    if (s_miss_count < (GAME_MISS_HT_SZ * 3u) / 4u) {
+        uint32_t idx = miss_hash_ci(path) & (GAME_MISS_HT_SZ - 1u);
+        for (uint32_t step = 0; step < 16u; step++) {
+            uint32_t pos = (idx + step) & (GAME_MISS_HT_SZ - 1u);
+            if (!s_miss_paths[pos][0]) {
+                memcpy(s_miss_paths[pos], path, len + 1u);
+                s_miss_count++;
+                break;
+            }
+            if (strcasecmp(s_miss_paths[pos], path) == 0)
+                break;
+        }
+    }
+    pthread_mutex_unlock(&s_miss_lock);
+}
+
+int xbox_path_is_known_missing(const char *host_path)
+{
+    if (!host_path || !host_path[0])
+        return 0;
+    return miss_cache_has(host_path);
+}
+
+static int fix_case(char *path, size_t base_len, int is_readonly_disc)
 {
     struct stat st;
     char *p;
+    char orig[GAME_MISS_LEN];
 
+    if (is_readonly_disc && miss_cache_has(path))
+        return 0;
     if (stat(path, &st) == 0 || base_len >= strlen(path))
-        return;
+        return 1;
+
+    if (is_readonly_disc) {
+        size_t l = strlen(path);
+        if (l < GAME_MISS_LEN)
+            memcpy(orig, path, l + 1u);
+        else
+            orig[0] = '\0';
+    } else {
+        orig[0] = '\0';
+    }
 
     p = path + base_len;
     while (*p == '/')
@@ -652,7 +738,9 @@ static void fix_case(char *path, size_t base_len)
             if (!d) {
                 if (end)
                     *end = saved;
-                return;
+                if (orig[0])
+                    miss_cache_add(orig);
+                return 0;
             }
             while ((de = readdir(d)) != NULL) {
                 if (strcasecmp(de->d_name, p) == 0
@@ -665,14 +753,17 @@ static void fix_case(char *path, size_t base_len)
             if (!de) {
                 if (end)
                     *end = saved;
-                return;
+                if (orig[0])
+                    miss_cache_add(orig);
+                return 0;
             }
         }
         if (!end)
-            return;
+            return 1;
         *end = saved;
         p = end + 1;
     }
+    return 1;
 }
 
 BOOL xbox_translate_path(const char* xbox_path, xbox_host_char* host_path_buf, DWORD buf_size)
@@ -751,7 +842,7 @@ translate:
             while (n > 1 && host_path_buf[n - 1] == '/')
                 host_path_buf[--n] = '\0';
         }
-        fix_case(host_path_buf, strlen(base_dir));
+        fix_case(host_path_buf, strlen(base_dir), base_dir == s_game_dir);
 
         /* Optional language pack archive override (set by Switch auto-lang init). */
         if (base_dir == s_game_dir) {
