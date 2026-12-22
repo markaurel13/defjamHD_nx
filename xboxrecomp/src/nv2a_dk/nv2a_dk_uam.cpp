@@ -36,7 +36,7 @@
 namespace {
 
 constexpr char     kCacheMagic[4] = {'D', 'J', 'D', 'K'};
-constexpr uint32_t kCacheVersion  = 1;
+constexpr uint32_t kCacheVersion  = 2;
 constexpr unsigned kDefaultBanjoFlags = 31u; /* PRMT + SSBO fold + shift dist + interp cache + per-FS heuristic */
 constexpr size_t   kWorkerStackSize   = 8u * 1024u * 1024u;
 
@@ -380,4 +380,33 @@ extern "C" void nv2a_dk_uam_flush_cache(void) {
     std::lock_guard<std::mutex> lk(g_mu);
     if (g_cache_fp)
         std::fflush(g_cache_fp);
+}
+
+extern "C" int nv2a_dk_uam_has_cached(uint64_t key) {
+    std::lock_guard<std::mutex> lk(g_mu);
+    auto it = g_cache.find(key);
+    return (it != g_cache.end() && !it->second.dksh.empty()) ? 1 : 0;
+}
+
+extern "C" void nv2a_dk_uam_foreach_cached(nv2a_uam_cache_cb cb, void *ctx) {
+    if (!cb)
+        return;
+    struct Item {
+        uint64_t key;
+        int stage;
+        std::vector<uint8_t> dksh;
+    };
+    std::vector<Item> items;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        items.reserve(g_cache.size());
+        for (const auto &kv : g_cache) {
+            if (!kv.second.dksh.empty()) {
+                items.push_back(Item{kv.first, static_cast<int>(kv.second.stage), kv.second.dksh});
+            }
+        }
+    }
+    for (const auto &it : items) {
+        cb(it.key, it.stage, it.dksh.data(), it.dksh.size(), ctx);
+    }
 }

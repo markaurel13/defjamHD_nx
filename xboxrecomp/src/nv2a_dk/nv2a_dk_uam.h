@@ -28,6 +28,15 @@ int nv2a_dk_uam_get_or_compile(uint64_t key, int stage, const char *glsl,
 /* Flush any newly compiled shaders to disk cache. */
 void nv2a_dk_uam_flush_cache(void);
 
+/* Returns 1 if key is already present in the in-memory DKSH cache. */
+int nv2a_dk_uam_has_cached(uint64_t key);
+
+typedef void (*nv2a_uam_cache_cb)(uint64_t key, int stage,
+                                  const uint8_t *dksh, size_t size, void *ctx);
+
+/* Iterate all valid entries currently loaded in the DKSH cache. */
+void nv2a_dk_uam_foreach_cached(nv2a_uam_cache_cb cb, void *ctx);
+
 #ifdef __cplusplus
 }
 #endif

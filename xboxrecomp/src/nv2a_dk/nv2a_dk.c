@@ -40,14 +40,14 @@ extern int xbox_video_widescreen(void);
 #define DK_SCREEN_W        1280
 #define DK_SCREEN_H        720
 #define DK_CODE_POOL_SZ    (16u * 1024u * 1024u)
-#define DK_DATA_POOL_SZ    (192u * 1024u * 1024u)
+#define DK_DATA_POOL_SZ    (288u * 1024u * 1024u)
 #define DK_DATA_SLOT_SZ    ((DK_DATA_POOL_SZ / DK_NUM_SLOTS) & ~(DK_MEMBLOCK_ALIGNMENT - 1u))
 #define DK_CMD_MEM_SZ      (4u * 1024u * 1024u)
-#define DK_IMG_POOL_SZ     (512u * 1024u * 1024u)
+#define DK_IMG_POOL_SZ     (1024u * 1024u * 1024u)
 #define DK_MAX_TEX_DESC    4096
 #define DK_MAX_SAMP_DESC   64
 #define DK_MAX_SHADERS     1024
-#define DK_MAX_TEX         1024
+#define DK_MAX_TEX         2048
 #define DK_MAX_RT          16
 #define DK_MAX_INST        16
 
@@ -235,6 +235,14 @@ static uint32_t    s_ovl_pixels[OVL_W * OVL_H];
 static int         s_ovl_enabled = 0;
 static int         s_ovl_combo_prev = 0;
 static int         s_ovl_ready = 0;
+#define PROG_W 480
+#define PROG_H 64
+static DkImage     s_prog_img;
+static DkImageView s_prog_view;
+static uint32_t    s_prog_off = UINT32_MAX;
+static uint32_t    s_prog_desc = 0;
+static int         s_prog_ready = 0;
+static uint32_t    s_prog_pixels[PROG_W * PROG_H];
 static uint64_t    s_ovl_t0 = 0;
 static uint32_t    s_ovl_frames = 0;
 static float       s_ovl_fps = 0.0f;
@@ -660,6 +668,36 @@ static void *data_alloc(uint32_t size, uint32_t align, DkGpuAddr *out_gpu)
     return (uint8_t *)s_data_cpu + base + cur;
 }
 
+static void begin_cmd_if_needed(void);
+
+static void *data_alloc_tex(uint32_t size, uint32_t align, DkGpuAddr *out_gpu)
+{
+    void *p = data_alloc(size, align, out_gpu);
+    if (p || size > DK_DATA_SLOT_SZ)
+        return p;
+    /* Flush pending commands on this slot so we can safely recycle staging memory */
+    if (s_cmd_open) {
+        DkCmdList cl = dkCmdBufFinishList(s_cmdbuf[s_cur_slot]);
+        dkQueueSubmitCommands(s_queue, cl);
+        dkQueueWaitIdle(s_queue);
+        s_cmd_open = 0;
+        s_slot_in_flight[s_cur_slot] = 0;
+        s_cur_rt = -1;
+    }
+    begin_cmd_if_needed();
+    p = data_alloc(size, align, out_gpu);
+    if (p) {
+        if (s_diag_data_fail > 0) s_diag_data_fail--;
+        static uint32_t s_flush_logs = 0;
+        if (s_flush_logs < 8) {
+            s_flush_logs++;
+            fprintf(stderr, "[nv2a_dk] staging slot flushed mid-frame for %u KB texture upload\n",
+                    size / 1024u);
+        }
+    }
+    return p;
+}
+
 static void begin_cmd_if_needed(void)
 {
     if (s_cmd_open) return;
@@ -886,32 +924,68 @@ static const char s_ovl_fs_src[] =
     "    fragColor = texture(u_src, vec2(vUV.x, 1.0 - vUV.y));\n"
     "}\n";
 
-/* Minimal 5x7 font for the FPS overlay (uppercase, digits, punctuation) */
+/* Minimal 5x7 font for the FPS overlay and shader precompile screen */
 static const uint8_t *ovl_glyph(char c)
 {
-    static const uint8_t g_sp[7]  = {0,0,0,0,0,0,0};
-    static const uint8_t g_dot[7] = {0,0,0,0,0,0x0C,0x0C};
-    static const uint8_t g_0[7]   = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E};
-    static const uint8_t g_1[7]   = {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E};
-    static const uint8_t g_2[7]   = {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F};
-    static const uint8_t g_3[7]   = {0x1F,0x02,0x04,0x06,0x01,0x11,0x0E};
-    static const uint8_t g_4[7]   = {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02};
-    static const uint8_t g_5[7]   = {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E};
-    static const uint8_t g_6[7]   = {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E};
-    static const uint8_t g_7[7]   = {0x1F,0x01,0x02,0x04,0x08,0x08,0x08};
-    static const uint8_t g_8[7]   = {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E};
-    static const uint8_t g_9[7]   = {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C};
-    static const uint8_t g_F[7]   = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10};
-    static const uint8_t g_P[7]   = {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10};
-    static const uint8_t g_S[7]   = {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E};
-    static const uint8_t g_m[7]   = {0x00,0x00,0x1A,0x15,0x15,0x11,0x11};
-    static const uint8_t g_s[7]   = {0x00,0x00,0x0F,0x10,0x0E,0x01,0x1E};
+    static const uint8_t g_sp[7]    = {0,0,0,0,0,0,0};
+    static const uint8_t g_dot[7]   = {0,0,0,0,0,0x0C,0x0C};
+    static const uint8_t g_col[7]   = {0,0x0C,0x0C,0,0x0C,0x0C,0};
+    static const uint8_t g_sl[7]    = {0x01,0x02,0x02,0x04,0x08,0x08,0x10};
+    static const uint8_t g_pct[7]   = {0x19,0x1A,0x02,0x04,0x08,0x0B,0x13};
+    static const uint8_t g_dash[7]  = {0,0,0,0x1F,0,0,0};
+    static const uint8_t g_0[7]     = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E};
+    static const uint8_t g_1[7]     = {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E};
+    static const uint8_t g_2[7]     = {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F};
+    static const uint8_t g_3[7]     = {0x1F,0x02,0x04,0x06,0x01,0x11,0x0E};
+    static const uint8_t g_4[7]     = {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02};
+    static const uint8_t g_5[7]     = {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E};
+    static const uint8_t g_6[7]     = {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E};
+    static const uint8_t g_7[7]     = {0x1F,0x01,0x02,0x04,0x08,0x08,0x08};
+    static const uint8_t g_8[7]     = {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E};
+    static const uint8_t g_9[7]     = {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C};
+    static const uint8_t g_A[7]     = {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11};
+    static const uint8_t g_B[7]     = {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E};
+    static const uint8_t g_C[7]     = {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E};
+    static const uint8_t g_D[7]     = {0x1E,0x11,0x11,0x11,0x11,0x11,0x1E};
+    static const uint8_t g_E[7]     = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F};
+    static const uint8_t g_F[7]     = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10};
+    static const uint8_t g_G[7]     = {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F};
+    static const uint8_t g_H[7]     = {0x11,0x11,0x11,0x1F,0x11,0x11,0x11};
+    static const uint8_t g_I[7]     = {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E};
+    static const uint8_t g_J[7]     = {0x07,0x02,0x02,0x02,0x12,0x12,0x0C};
+    static const uint8_t g_K[7]     = {0x11,0x12,0x14,0x18,0x14,0x12,0x11};
+    static const uint8_t g_L[7]     = {0x10,0x10,0x10,0x10,0x10,0x10,0x1F};
+    static const uint8_t g_M[7]     = {0x11,0x1B,0x15,0x15,0x11,0x11,0x11};
+    static const uint8_t g_N[7]     = {0x11,0x19,0x15,0x13,0x11,0x11,0x11};
+    static const uint8_t g_O[7]     = {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E};
+    static const uint8_t g_P[7]     = {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10};
+    static const uint8_t g_Q[7]     = {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D};
+    static const uint8_t g_R[7]     = {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11};
+    static const uint8_t g_S[7]     = {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E};
+    static const uint8_t g_T[7]     = {0x1F,0x04,0x04,0x04,0x04,0x04,0x04};
+    static const uint8_t g_U[7]     = {0x11,0x11,0x11,0x11,0x11,0x11,0x0E};
+    static const uint8_t g_V[7]     = {0x11,0x11,0x11,0x11,0x11,0x0A,0x04};
+    static const uint8_t g_W[7]     = {0x11,0x11,0x11,0x15,0x15,0x1B,0x11};
+    static const uint8_t g_X[7]     = {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11};
+    static const uint8_t g_Y[7]     = {0x11,0x11,0x0A,0x04,0x04,0x04,0x04};
+    static const uint8_t g_Z[7]     = {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F};
+    static const uint8_t g_m[7]     = {0x00,0x00,0x1A,0x15,0x15,0x11,0x11};
+    static const uint8_t g_s[7]     = {0x00,0x00,0x0F,0x10,0x0E,0x01,0x1E};
     switch (c) {
     case '0': return g_0; case '1': return g_1; case '2': return g_2;
     case '3': return g_3; case '4': return g_4; case '5': return g_5;
     case '6': return g_6; case '7': return g_7; case '8': return g_8;
-    case '9': return g_9; case '.': return g_dot;
-    case 'F': return g_F; case 'P': return g_P; case 'S': return g_S;
+    case '9': return g_9; case '.': return g_dot; case ':': return g_col;
+    case '/': return g_sl; case '%': return g_pct; case '-': return g_dash;
+    case 'A': return g_A; case 'B': return g_B; case 'C': return g_C;
+    case 'D': return g_D; case 'E': return g_E; case 'F': return g_F;
+    case 'G': return g_G; case 'H': return g_H; case 'I': return g_I;
+    case 'J': return g_J; case 'K': return g_K; case 'L': return g_L;
+    case 'M': return g_M; case 'N': return g_N; case 'O': return g_O;
+    case 'P': return g_P; case 'Q': return g_Q; case 'R': return g_R;
+    case 'S': return g_S; case 'T': return g_T; case 'U': return g_U;
+    case 'V': return g_V; case 'W': return g_W; case 'X': return g_X;
+    case 'Y': return g_Y; case 'Z': return g_Z;
     case 'm': return g_m; case 's': return g_s;
     default:  return g_sp;
     }
@@ -963,12 +1037,17 @@ static uint32_t img_alloc(uint32_t size, uint32_t align)
         memset(s_tex_cache, 0, sizeof s_tex_cache);
         tex_ht_reset();
         memset(s_wide_cache, 0, sizeof s_wide_cache);
-        s_next_tex_desc = (s_ovl_ready && s_ovl_desc) ? (s_ovl_desc + 1u) : 1u;
-        /* Keep render targets and FPS overlay intact by rewinding right after them */
+        s_next_tex_desc = (s_prog_ready && s_prog_desc) ? (s_prog_desc + 1u) :
+                          (s_ovl_ready && s_ovl_desc) ? (s_ovl_desc + 1u) : 1u;
+        /* Keep render targets, FPS overlay and progress surface intact by rewinding right after them */
         uint32_t rt_end = s_white_off + 4096u;
         if (s_ovl_ready && s_ovl_off != UINT32_MAX) {
             uint32_t ovl_end = s_ovl_off + align_up(OVL_W * OVL_H * 4u, 4096u);
             if (ovl_end > rt_end) rt_end = ovl_end;
+        }
+        if (s_prog_ready && s_prog_off != UINT32_MAX) {
+            uint32_t prog_end = s_prog_off + align_up(PROG_W * PROG_H * 4u, 4096u);
+            if (prog_end > rt_end) rt_end = prog_end;
         }
         for (int i = 0; i < DK_MAX_RT; i++) {
             if (s_rts[i].used) {
@@ -1020,6 +1099,547 @@ static void dk_diag_log(const char *msg)
     if (f) {
         fprintf(f, "%s\n", msg);
         fclose(f);
+    }
+}
+
+/* ── Canonical Shader Hashing, Key Recording & Precompilation ─────── */
+static const char kShaderKeysPath[] = "sdmc:/switch/defjamx/shader_keys.bin";
+static const char kDefaultXbePath[] = "sdmc:/switch/defjamx/game/default.xbe";
+static int s_shk_hdr_ok = 0;
+
+static uint32_t vsh_exec_len(const uint32_t (*prog)[4], uint32_t slots, uint32_t start)
+{
+    if (!prog || start >= slots) return 0;
+    uint32_t max_len = slots - start;
+    if (max_len > 136u) max_len = 136u;
+    for (uint32_t i = 0; i < max_len; i++) {
+        if (prog[start + i][3] & 1u)
+            return i + 1u;
+    }
+    return max_len;
+}
+
+static uint64_t vsh_hash_canonical(const uint32_t (*prog)[4], uint32_t slots, uint32_t start)
+{
+    uint32_t len = vsh_exec_len(prog, slots, start);
+    if (!len) return 0;
+    return fnv1a_64(prog[start], (size_t)len * 16u) ^ 0x57533238ULL;
+}
+
+static void psh_key_normalize(Nv2aPshKey *pk)
+{
+    uint32_t count = pk->control & 0xFFu;
+    if (count > 8u) count = 8u;
+    pk->control = (pk->control & 0x00011100u) | count;
+    for (uint32_t i = count; i < 8u; i++) {
+        pk->color_icw[i] = 0;
+        pk->color_ocw[i] = 0;
+        pk->alpha_icw[i] = 0;
+        pk->alpha_ocw[i] = 0;
+    }
+    pk->shader_program &= 0xFFFFFu;
+    uint32_t m2 = (pk->shader_program >> 10) & 0x1Fu;
+    uint32_t m3 = (pk->shader_program >> 15) & 0x1Fu;
+    if (m2 == 15u || m2 == 16u || m3 == 15u || m3 == 16u)
+        pk->other_input &= 0x00FF0000u;
+    else
+        pk->other_input = 0;
+}
+
+static void record_shader_key(uint32_t kind, const void *payload, uint32_t payload_bytes)
+{
+    if (!payload || !payload_bytes) return;
+    if (!s_shk_hdr_ok) {
+        FILE *test = fopen(kShaderKeysPath, "rb");
+        int need_hdr = 1;
+        if (test) {
+            char magic[4];
+            uint32_t ver = 0;
+            if (fread(magic, 1, 4, test) == 4 && memcmp(magic, "DJSK", 4) == 0 &&
+                fread(&ver, 4, 1, test) == 1 && ver == 1u) {
+                need_hdr = 0;
+            }
+            fclose(test);
+        }
+        if (need_hdr) {
+            FILE *w = fopen(kShaderKeysPath, "wb");
+            if (!w) return;
+            uint32_t ver = 1u;
+            fwrite("DJSK", 1, 4, w);
+            fwrite(&ver, 4, 1, w);
+            fflush(w);
+            fclose(w);
+        }
+        s_shk_hdr_ok = 1;
+    }
+    FILE *fp = fopen(kShaderKeysPath, "ab");
+    if (!fp) return;
+    fwrite(&kind, 4, 1, fp);
+    fwrite(&payload_bytes, 4, 1, fp);
+    fwrite(payload, 1, payload_bytes, fp);
+    fflush(fp);
+    fclose(fp);
+}
+
+static int is_internal_shader_key(uint64_t key)
+{
+    switch (key) {
+    case 0xB1170002ULL:
+    case 0xB1170004ULL:
+    case 0xB1170005ULL:
+    case 0xB1170008ULL:
+    case 0xB1170009ULL:
+    case 0xB117000AULL:
+    case 0xF1CED004ULL:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static void preload_cached_shader_cb(uint64_t key, int stage, const uint8_t *dksh, size_t sz, void *ctx)
+{
+    uint32_t *count = (uint32_t *)ctx;
+    if (is_internal_shader_key(key) || !dksh || !sz) return;
+    if (find_shader(key, stage)) return;
+    int slot = -1;
+    for (int i = 0; i < DK_MAX_SHADERS; i++) {
+        if (!s_shaders[i].used) { slot = i; break; }
+    }
+    if (slot < 0) return;
+    uint32_t off = 0;
+    if (!upload_shader_dksh(dksh, sz, &s_shaders[slot].shader, &off)) return;
+    s_shaders[slot].used = 1;
+    s_shaders[slot].hash = key;
+    s_shaders[slot].stage = stage;
+    s_shaders[slot].code_off = off;
+    uint32_t idx = shader_ht_bucket(key, stage);
+    for (uint32_t step = 0; step < DK_SHADER_HT_SZ; step++) {
+        uint32_t pos = (idx + step) & (DK_SHADER_HT_SZ - 1u);
+        if (s_shader_ht[pos] < 0) {
+            s_shader_ht[pos] = (int16_t)slot;
+            break;
+        }
+    }
+    if (count) (*count)++;
+}
+
+static void prog_draw_text(int x0, int y0, int scale, const char *txt, uint32_t fg_abgr)
+{
+    int x = x0;
+    for (const char *p = txt; *p; p++, x += 6 * scale) {
+        const uint8_t *g = ovl_glyph(*p);
+        for (int r = 0; r < 7; r++) {
+            uint8_t bits = g[r];
+            for (int c = 0; c < 5; c++) {
+                if (bits & (0x10u >> c)) {
+                    for (int sy = 0; sy < scale; sy++) {
+                        int py = y0 + r * scale + sy;
+                        if (py < 0 || py >= PROG_H) continue;
+                        for (int sx = 0; sx < scale; sx++) {
+                            int px = x + c * scale + sx;
+                            if (px < 0 || px >= PROG_W) continue;
+                            s_prog_pixels[py * PROG_W + px] = fg_abgr;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+static inline uint32_t prog_white(float alpha)
+{
+    if (alpha < 0.0f) alpha = 0.0f;
+    if (alpha > 1.0f) alpha = 1.0f;
+    uint32_t v = (uint32_t)(alpha * 255.0f + 0.5f);
+    return 0xFF000000u | (v << 16) | (v << 8) | v;
+}
+
+static inline float prog_smooth(float t)
+{
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    return t * t * (3.0f - 2.0f * t);
+}
+
+static void prog_fill_pill(int x0, int y0, int x1, int y1, uint32_t col_abgr)
+{
+    int h = y1 - y0;
+    int w = x1 - x0;
+    if (w <= 0 || h <= 0) return;
+    int r = h / 2;
+    if (r > w / 2) r = w / 2;
+    for (int y = y0; y < y1; y++) {
+        if (y < 0 || y >= PROG_H) continue;
+        for (int x = x0; x < x1; x++) {
+            if (x < 0 || x >= PROG_W) continue;
+            /* Round pill corners */
+            int dx = 0, dy = 0;
+            if (x < x0 + r) dx = (x0 + r) - x;
+            else if (x >= x1 - r) dx = x - (x1 - r - 1);
+            if (y < y0 + r) dy = (y0 + r) - y;
+            else if (y >= y1 - r) dy = y - (y1 - r - 1);
+            if (dx > 0 && dy > 0 && (dx * dx + dy * dy) > r * r)
+                continue;
+            s_prog_pixels[y * PROG_W + x] = col_abgr;
+        }
+    }
+}
+
+static void dk_draw_shader_progress_ex(float progress, float opacity, int finishing)
+{
+    if (!s_prog_ready || !s_swapchain || !s_queue) return;
+    if (dkQueueIsInErrorState(s_queue)) return;
+
+    if (progress < 0.0f) progress = 0.0f;
+    if (progress > 1.0f) progress = 1.0f;
+    float alpha = prog_smooth(opacity);
+
+    memset(s_prog_pixels, 0, sizeof s_prog_pixels);
+    for (int i = 0; i < PROG_W * PROG_H; i++)
+        s_prog_pixels[i] = 0xFF000000u;
+
+    if (alpha > 0.004f) {
+        const int bx0 = 60, bx1 = 420;
+        const int by0 = 38, by1 = 42; /* 4 px thin pill bar, matching recharged_nx */
+        const int bar_w = bx1 - bx0;
+        const int text_y = 14;
+
+        /* Left label: matches recharged_nx "Preparing graphics" at 88% white */
+        prog_draw_text(bx0, text_y, 2, "PREPARING GRAPHICS", prog_white(0.88f * alpha));
+
+        /* Right percentage: matches recharged_nx at 45% white, caps at 99% until finishing */
+        int pct = finishing ? (int)(progress * 100.0f + 0.5f) : (int)(progress * 100.0f);
+        if (!finishing && pct > 99) pct = 99;
+        if (pct < 0) pct = 0;
+        if (pct > 100) pct = 100;
+        char pbuf[16];
+        snprintf(pbuf, sizeof pbuf, "%d%%", pct);
+        int plen = (int)strlen(pbuf) * 12; /* 6 * scale(2) */
+        prog_draw_text(bx1 - plen, text_y, 2, pbuf, prog_white(0.45f * alpha));
+
+        /* Track: 12% white */
+        prog_fill_pill(bx0, by0, bx1, by1, prog_white(0.12f * alpha));
+
+        /* Fill: 92% white */
+        int fill_w = (int)((float)bar_w * progress + 0.5f);
+        if (fill_w > 0)
+            prog_fill_pill(bx0, by0, bx0 + fill_w, by1, prog_white(0.92f * alpha));
+    }
+
+    DkCmdBuf cb = s_cmdbuf[s_cur_slot];
+    dkCmdBufClear(cb);
+    s_slot_cursor[s_cur_slot] = 0;
+    dkCmdBufBindImageDescriptorSet(cb, s_tex_desc_gpu, DK_MAX_TEX_DESC);
+    dkCmdBufBindSamplerDescriptorSet(cb, s_samp_desc_gpu, 16);
+
+    DkGpuAddr pgpu = 0;
+    void *pcpu = data_alloc(sizeof s_prog_pixels, 256, &pgpu);
+    if (!pcpu) return;
+    memcpy(pcpu, s_prog_pixels, sizeof s_prog_pixels);
+    DkCopyBuf src = { pgpu, 0, 0 };
+    DkImageRect dst = { 0, 0, 0, PROG_W, PROG_H, 1 };
+    dkCmdBufCopyBufferToImage(cb, &src, &s_prog_view, &dst, 0);
+    dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+
+    int fb = dkQueueAcquireImage(s_queue, s_swapchain);
+    const DkImageView *fbv = &s_fb_views[fb];
+    dkCmdBufBindRenderTargets(cb, &fbv, 1, NULL);
+    float clr[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; /* pure black like recharged_nx */
+    dkCmdBufClearColor(cb, 0, DkColorMask_RGBA, clr);
+
+    DkRasterizerState rs; dkRasterizerStateDefaults(&rs);
+    rs.cullMode = DkFace_None;
+    DkDepthStencilState dss; dkDepthStencilStateDefaults(&dss);
+    dss.depthTestEnable = false; dss.depthWriteEnable = false;
+    DkColorState cs; dkColorStateDefaults(&cs);
+    DkColorWriteState cws; dkColorWriteStateDefaults(&cws);
+    dkCmdBufBindRasterizerState(cb, &rs);
+    dkCmdBufBindDepthStencilState(cb, &dss);
+    dkCmdBufBindColorState(cb, &cs);
+    dkCmdBufBindColorWriteState(cb, &cws);
+
+    /* 1:1 native 720p centered blit (crisp edges, zero upscaling blur) */
+    const float dw = (float)PROG_W;
+    const float dh = (float)PROG_H;
+    const float dx = ((float)DK_SCREEN_W - dw) * 0.5f;
+    const float dy = ((float)DK_SCREEN_H - dh) * 0.5f;
+    DkViewport vp = { dx, dy, dw, dh, 0.0f, 1.0f };
+    DkScissor  sc = { (uint32_t)dx, (uint32_t)dy, (uint32_t)dw, (uint32_t)dh };
+    dkCmdBufSetViewports(cb, 0, &vp, 1);
+    dkCmdBufSetScissors(cb, 0, &sc, 1);
+    const DkShader *sh[2] = { &s_blit_vs, &s_ovl_fs };
+    dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh, 2);
+    DkResHandle h = dkMakeTextureHandle(s_prog_desc, sampler_index_for(3, 3));
+    dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &h, 1);
+    dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+
+    DkCmdList cl = dkCmdBufFinishList(cb);
+    dkQueueSubmitCommands(s_queue, cl);
+    dkQueuePresentImage(s_queue, s_swapchain, fb);
+    dkQueueWaitIdle(s_queue);
+    dkCmdBufClear(cb);
+    s_slot_cursor[s_cur_slot] = 0;
+    s_cmd_open = 0;
+}
+
+static void dk_draw_shader_progress(int cur, int total)
+{
+    if (total <= 0) return;
+    dk_draw_shader_progress_ex((float)cur / (float)total, 1.0f, cur >= total);
+}
+
+static void dk_play_loading_finish_fade(void)
+{
+    if (!s_prog_ready || !s_swapchain || !s_queue) return;
+    /* Hold 100% briefly then smooth fade-out to black (matches recharged_nx GraphicsLoadingView) */
+    for (int i = 0; i < 6; i++) {
+        dk_draw_shader_progress_ex(1.0f, 1.0f, 1);
+        svcSleepThread(16000000ULL);
+    }
+    const int fade_steps = 14;
+    for (int i = 1; i <= fade_steps; i++) {
+        float op = 1.0f - (float)i / (float)fade_steps;
+        dk_draw_shader_progress_ex(1.0f, op, 1);
+        svcSleepThread(16000000ULL);
+    }
+}
+
+static void dk_play_loading_preload_anim(void)
+{
+    if (!s_prog_ready || !s_swapchain || !s_queue) return;
+    /* Brief, clean fade-in + sweep so the user sees the recharged_nx loading UI even when cached */
+    const int fade_in = 10;
+    for (int i = 1; i <= fade_in; i++) {
+        float op = (float)i / (float)fade_in;
+        float pr = 0.25f * op;
+        dk_draw_shader_progress_ex(pr, op, 0);
+        svcSleepThread(16000000ULL);
+    }
+    const int sweep = 24;
+    for (int i = 1; i <= sweep; i++) {
+        float t = (float)i / (float)sweep;
+        float pr = 0.25f + 0.75f * prog_smooth(t);
+        dk_draw_shader_progress_ex(pr, 1.0f, i == sweep);
+        svcSleepThread(16000000ULL);
+    }
+    dk_play_loading_finish_fade();
+}
+
+typedef struct {
+    int stage;
+    uint64_t hash;
+    uint32_t vsh_len;
+    uint32_t vsh_prog[136][4];
+    Nv2aPshKey psh_key;
+} PrecompileJob;
+
+static int precompile_list_add(PrecompileJob **arr, int *count, int *cap, const PrecompileJob *job, int *already_cached)
+{
+    for (int i = 0; i < *count; i++) {
+        if ((*arr)[i].stage == job->stage && (*arr)[i].hash == job->hash)
+            return 0;
+    }
+    if (nv2a_dk_uam_has_cached(job->hash)) {
+        if (already_cached) (*already_cached)++;
+        return 0;
+    }
+    if (*count >= *cap) {
+        int ncap = (*cap == 0) ? 64 : (*cap * 2);
+        PrecompileJob *narr = (PrecompileJob *)realloc(*arr, (size_t)ncap * sizeof(PrecompileJob));
+        if (!narr) return -1;
+        *arr = narr;
+        *cap = ncap;
+    }
+    (*arr)[(*count)++] = *job;
+    return 1;
+}
+
+static void add_psh_precompile_variants(PrecompileJob **arr, int *count, int *cap, const Nv2aPshKey *base, int *already_cached)
+{
+    Nv2aPshKey pk = *base;
+    psh_key_normalize(&pk);
+    PrecompileJob job;
+    memset(&job, 0, sizeof job);
+    job.stage = NV2A_UAM_FRAGMENT;
+    job.psh_key = pk;
+    job.hash = fnv1a_64(&pk, sizeof pk);
+    precompile_list_add(arr, count, cap, &job, already_cached);
+
+    if (base->final0 == 0 && base->final1 == 0) {
+        const uint32_t fvars[2][2] = {
+            { 0x0000000Cu, 0x00001C80u }, /* standard no-fog final combiner */
+            { 0x130C0300u, 0x00001C80u }, /* standard fog final combiner */
+        };
+        for (int v = 0; v < 2; v++) {
+            pk = *base;
+            pk.final0 = fvars[v][0];
+            pk.final1 = fvars[v][1];
+            psh_key_normalize(&pk);
+            job.psh_key = pk;
+            job.hash = fnv1a_64(&pk, sizeof pk);
+            precompile_list_add(arr, count, cap, &job, already_cached);
+        }
+    }
+}
+
+static void dk_precompile_shaders(void)
+{
+    PrecompileJob *jobs = NULL;
+    int job_count = 0, job_cap = 0, already_cached = 0;
+    int from_xbe = 0, from_keys = 0;
+
+    /* 1. Scan default.xbe for XDK vertex shaders and D3DPIXELSHADERDEF structs */
+    FILE *xbe = fopen(kDefaultXbePath, "rb");
+    if (xbe) {
+        fseek(xbe, 0, SEEK_END);
+        long sz = ftell(xbe);
+        fseek(xbe, 0, SEEK_SET);
+        if (sz > 0x1000 && sz < 16 * 1024 * 1024) {
+            uint8_t *buf = (uint8_t *)malloc((size_t)sz);
+            if (buf && fread(buf, 1, (size_t)sz, xbe) == (size_t)sz) {
+                /* VSH: header [0x78, 0x20|0x73|0x77, uint16 cnt] */
+                for (long off = 0; off + 20 <= sz; off += 4) {
+                    uint8_t b0 = buf[off], b1 = buf[off + 1];
+                    uint16_t cnt = (uint16_t)buf[off + 2] | ((uint16_t)buf[off + 3] << 8);
+                    if (b0 == 0x78 && (b1 == 0x20 || b1 == 0x73 || b1 == 0x77) &&
+                        cnt >= 1 && cnt <= 136 && off + 4 + (long)cnt * 16 <= sz) {
+                        int ok = 1;
+                        for (uint16_t i = 0; i < cnt; i++) {
+                            uint32_t w0;
+                            memcpy(&w0, buf + off + 4 + i * 16, 4);
+                            if (w0 != 0) { ok = 0; break; }
+                        }
+                        if (!ok) continue;
+                        uint32_t last_w3;
+                        memcpy(&last_w3, buf + off + 4 + (cnt - 1) * 16 + 12, 4);
+                        if ((last_w3 & 1u) == 0) continue;
+
+                        PrecompileJob job;
+                        memset(&job, 0, sizeof job);
+                        job.stage = NV2A_UAM_VERTEX;
+                        memcpy(job.vsh_prog, buf + off + 4, (size_t)cnt * 16u);
+                        job.vsh_len = vsh_exec_len(job.vsh_prog, cnt, 0);
+                        job.hash = vsh_hash_canonical(job.vsh_prog, cnt, 0);
+                        if (job.vsh_len && job.hash) {
+                            if (precompile_list_add(&jobs, &job_count, &job_cap, &job, &already_cached) > 0)
+                                from_xbe++;
+                        }
+                    }
+                }
+                /* PSH: D3DPIXELSHADERDEF (240 bytes, PSCombinerCount at +0xD4) */
+                for (long off = 0; off + 0xF0 <= sz; off += 4) {
+                    uint32_t comb_cnt, tex_modes, in_tex;
+                    memcpy(&comb_cnt,  buf + off + 0xD4, 4);
+                    memcpy(&tex_modes, buf + off + 0xD8, 4);
+                    memcpy(&in_tex,    buf + off + 0xE0, 4);
+                    uint32_t cnt = comb_cnt & 0xFFu;
+                    if (cnt < 1 || cnt > 8) continue;
+                    if ((comb_cnt & 0xFFFFFF00u) != 0x00011100u) continue;
+                    if ((tex_modes & ~0xFFFFFu) != 0) continue;
+                    uint32_t m0 = tex_modes & 0x1Fu, m1 = (tex_modes >> 5) & 0x1Fu;
+                    uint32_t m2 = (tex_modes >> 10) & 0x1Fu, m3 = (tex_modes >> 15) & 0x1Fu;
+                    if (m0 > 18 || m1 > 18 || m2 > 18 || m3 > 18) continue;
+                    if ((in_tex & ~0x0FFF0000u) != 0) continue;
+
+                    Nv2aPshKey pk;
+                    memset(&pk, 0, sizeof pk);
+                    memcpy(pk.alpha_icw, buf + off + 0x00, 32);
+                    memcpy(&pk.final0,   buf + off + 0x20, 4);
+                    memcpy(&pk.final1,   buf + off + 0x24, 4);
+                    memcpy(pk.alpha_ocw, buf + off + 0x68, 32);
+                    memcpy(pk.color_icw, buf + off + 0x88, 32);
+                    memcpy(pk.color_ocw, buf + off + 0xB4, 32);
+                    pk.control        = comb_cnt;
+                    pk.shader_program = tex_modes;
+                    pk.other_input    = in_tex;
+                    int prev = job_count;
+                    add_psh_precompile_variants(&jobs, &job_count, &job_cap, &pk, &already_cached);
+                    from_xbe += (job_count - prev);
+                }
+            }
+            free(buf);
+        }
+        fclose(xbe);
+    }
+
+    /* 2. Load previously recorded keys from shader_keys.bin */
+    FILE *kf = fopen(kShaderKeysPath, "rb");
+    if (kf) {
+        char magic[4];
+        uint32_t ver = 0;
+        if (fread(magic, 1, 4, kf) == 4 && memcmp(magic, "DJSK", 4) == 0 &&
+            fread(&ver, 4, 1, kf) == 1 && ver == 1u) {
+            s_shk_hdr_ok = 1;
+            uint32_t kind = 0, pbytes = 0;
+            while (fread(&kind, 4, 1, kf) == 1 && fread(&pbytes, 4, 1, kf) == 1) {
+                if (kind == 1u && pbytes >= 16u && pbytes <= 136u * 16u && (pbytes % 16u) == 0u) {
+                    PrecompileJob job;
+                    memset(&job, 0, sizeof job);
+                    job.stage = NV2A_UAM_VERTEX;
+                    if (fread(job.vsh_prog, 1, pbytes, kf) != pbytes) break;
+                    uint32_t slots = pbytes / 16u;
+                    job.vsh_len = vsh_exec_len(job.vsh_prog, slots, 0);
+                    job.hash = vsh_hash_canonical(job.vsh_prog, slots, 0);
+                    if (job.vsh_len && job.hash) {
+                        if (precompile_list_add(&jobs, &job_count, &job_cap, &job, &already_cached) > 0)
+                            from_keys++;
+                    }
+                } else if (kind == 2u && pbytes == sizeof(Nv2aPshKey)) {
+                    Nv2aPshKey pk;
+                    if (fread(&pk, 1, pbytes, kf) != pbytes) break;
+                    psh_key_normalize(&pk);
+                    PrecompileJob job;
+                    memset(&job, 0, sizeof job);
+                    job.stage = NV2A_UAM_FRAGMENT;
+                    job.psh_key = pk;
+                    job.hash = fnv1a_64(&pk, sizeof pk);
+                    if (precompile_list_add(&jobs, &job_count, &job_cap, &job, &already_cached) > 0)
+                        from_keys++;
+                } else {
+                    break;
+                }
+            }
+        }
+        fclose(kf);
+    }
+
+    if (job_count > 0) {
+        fprintf(stderr, "[nv2a_dk] precompiling %d shaders (xbe=%d keys=%d cached=%d)\n",
+                job_count, from_xbe, from_keys, already_cached);
+        uint64_t t0 = armGetSystemTick();
+        dk_draw_shader_progress(0, job_count);
+        for (int i = 0; i < job_count; i++) {
+            PrecompileJob *j = &jobs[i];
+            if (j->stage == NV2A_UAM_VERTEX) {
+                char vsrc[65536];
+                const char *pre = nv2a_gl_vsh_prelude();
+                int n = snprintf(vsrc, sizeof vsrc, "%s", pre);
+                int pn = nv2a_gl_vsh_program(j->vsh_prog, j->vsh_len, 0, vsrc + n, sizeof(vsrc) - n);
+                if (pn > 0) {
+                    snprintf(vsrc + n + pn, sizeof(vsrc) - n - pn, "%s", nv2a_gl_vsh_main_program());
+                    get_or_compile_shader(j->hash, NV2A_UAM_VERTEX, vsrc);
+                }
+            } else {
+                char fsrc[32768];
+                if (nv2a_gl_psh(&j->psh_key, fsrc, sizeof fsrc) > 0) {
+                    get_or_compile_shader(j->hash, NV2A_UAM_FRAGMENT, fsrc);
+                }
+            }
+            dk_draw_shader_progress(i + 1, job_count);
+        }
+        double secs = (double)(armGetSystemTick() - t0) / 19200000.0;
+        fprintf(stderr, "[nv2a_dk] precompiled %d shaders in %.2f s\n", job_count, secs);
+        dk_play_loading_finish_fade();
+    }
+    free(jobs);
+
+    uint32_t preloaded = 0;
+    nv2a_dk_uam_foreach_cached(preload_cached_shader_cb, &preloaded);
+    fprintf(stderr, "[nv2a_dk] preloaded %u cached shaders into GPU code pool\n", preloaded);
+    if (job_count == 0 && preloaded > 0) {
+        dk_play_loading_preload_anim();
     }
 }
 
@@ -1265,6 +1885,27 @@ static int dk_init(void)
         dk_diag_log(dmsg);
     }
 
+    /* Shader precompile progress image (320x64 RGBA8) */
+    {
+        DkImageLayoutMaker pm;
+        dkImageLayoutMakerDefaults(&pm, s_dev);
+        pm.format = DkImageFormat_RGBA8_Unorm;
+        pm.dimensions[0] = PROG_W; pm.dimensions[1] = PROG_H;
+        DkImageLayout pl;
+        dkImageLayoutInitialize(&pl, &pm);
+        s_prog_off = img_alloc((uint32_t)dkImageLayoutGetSize(&pl), (uint32_t)dkImageLayoutGetAlignment(&pl));
+        if (s_prog_off != UINT32_MAX) {
+            dkImageInitialize(&s_prog_img, &pl, s_img_blk, s_prog_off);
+            dkImageViewDefaults(&s_prog_view, &s_prog_img);
+            s_prog_desc = s_next_tex_desc < DK_MAX_TEX_DESC ? s_next_tex_desc++ : 0;
+            dkImageDescriptorInitialize(&s_tex_descs[s_prog_desc], &s_prog_view, false, false);
+            s_prog_ready = 1;
+        }
+    }
+
+    /* Precompile known XBE / recorded shaders & preload entire DKSH cache to GPU */
+    dk_precompile_shaders();
+
     s_fps_t0 = armGetSystemTick();
     s_fps_log = (getenv("RECOMP_FPS_LOG") && *getenv("RECOMP_FPS_LOG") == '1');
     s_ready = 1;
@@ -1381,7 +2022,7 @@ static uint32_t wide_slab_get(const char *path)
     uint32_t up_sz = (uint32_t)hd.data_size;
 
     DkGpuAddr stg_gpu = 0;
-    void *stg_cpu = data_alloc(up_sz, 256, &stg_gpu);
+    void *stg_cpu = data_alloc_tex(up_sz, 256, &stg_gpu);
     if (!stg_cpu) {
         nv2a_hdtex_free_image(&hd);
         return 0;
@@ -1770,7 +2411,7 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
     }
 
     DkGpuAddr stg_gpu = 0;
-    void *stg_cpu = data_alloc(total_up_sz, 256, &stg_gpu);
+    void *stg_cpu = data_alloc_tex(total_up_sz, 256, &stg_gpu);
     if (!stg_cpu) {
         free(tmp_buf);
         nv2a_hdtex_free_image(&hd);
@@ -2000,9 +2641,9 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
             b->vp_start == s_last_vp_start && s_last_vs) {
             vs = s_last_vs;
         } else {
-            uint64_t vhash = fnv1a_64(b->vp_program, (size_t)b->vp_slots * 16u) ^ ((uint64_t)b->vp_start << 32) ^ 0x57533138ULL;
-            DkShader *compiled = find_shader(vhash, NV2A_UAM_VERTEX);
-            if (!compiled) {
+            uint64_t vhash = vsh_hash_canonical(b->vp_program, b->vp_slots, b->vp_start);
+            DkShader *compiled = vhash ? find_shader(vhash, NV2A_UAM_VERTEX) : NULL;
+            if (!compiled && vhash) {
                 char vsrc[65536];
                 const char *pre = nv2a_gl_vsh_prelude();
                 int n = snprintf(vsrc, sizeof vsrc, "%s", pre);
@@ -2010,7 +2651,12 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
                 if (pn > 0) {
                     snprintf(vsrc + n + pn, sizeof(vsrc) - n - pn, "%s", nv2a_gl_vsh_main_program());
                     compiled = get_or_compile_shader(vhash, NV2A_UAM_VERTEX, vsrc);
-                    if (!compiled) s_diag_shd_fail++;
+                    if (compiled) {
+                        uint32_t vlen = vsh_exec_len(b->vp_program, b->vp_slots, b->vp_start);
+                        if (vlen) record_shader_key(1u, b->vp_program[b->vp_start], vlen * 16u);
+                    } else {
+                        s_diag_shd_fail++;
+                    }
                 } else {
                     s_diag_vsh_miss++;
                 }
@@ -2041,6 +2687,7 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     pk.final1  = r[R_COMB_SPEC_CW1];
     pk.shader_program = r[R_SHADER_STAGE_PROG];
     pk.other_input    = r[R_SHADER_OTHER_IN];
+    psh_key_normalize(&pk);
     uint64_t fhash = fnv1a_64(&pk, sizeof pk);
     DkShader *fs = find_shader(fhash, NV2A_UAM_FRAGMENT);
     if (!fs) {
@@ -2048,6 +2695,7 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
         if (nv2a_gl_psh(&pk, fsrc, sizeof fsrc) <= 0) { s_diag_psh_miss++; return; }
         fs = get_or_compile_shader(fhash, NV2A_UAM_FRAGMENT, fsrc);
         if (!fs) { s_diag_shd_fail++; return; }
+        record_shader_key(2u, &pk, (uint32_t)sizeof pk);
     }
     uint64_t _dt2 = armGetSystemTick();
     s_diag_t_psh += (_dt2 - _dt1);
