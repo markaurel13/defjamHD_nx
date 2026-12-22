@@ -12,13 +12,40 @@
  */
 #include "nv2a_hdtex.h"
 #include "mod_sha256.h"
+#include "lz4.h"
 
 #include <ctype.h>
 #include <dirent.h>
 #include <png.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define HDTEX_PACK_MAX 32u
+
+typedef struct {
+    uint64_t offset;
+    uint32_t comp_size;
+    uint32_t raw_size;
+    uint32_t path_off;
+    uint16_t flags;
+    uint8_t  used;
+} HdPackEntry;
+
+typedef struct {
+    char           *pack_dir;
+    size_t          pack_dir_len;
+    FILE           *fp;
+    pthread_mutex_t mu;
+    char           *str_pool;
+    HdPackEntry    *ht;
+    uint32_t        ht_cap;
+    uint32_t        count;
+} HdPackArchive;
+
+static HdPackArchive s_archives[HDTEX_PACK_MAX];
+static uint32_t      s_archive_count;
 
 typedef struct {
     uint8_t hash[32];
@@ -229,8 +256,205 @@ const Nv2aHdWideInfo *nv2a_hdtex_get_wide(const uint8_t h[32])
     return NULL;
 }
 
+static uint32_t fnv1a_str(const char *s)
+{
+    uint32_t h = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        h ^= (uint32_t)*p;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static uint16_t get_le16(const uint8_t *b)
+{
+    return (uint16_t)b[0] | ((uint16_t)b[1] << 8);
+}
+
+static uint32_t get_le32(const uint8_t *b)
+{
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
+           ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+}
+
+static uint64_t get_le64(const uint8_t *b)
+{
+    return (uint64_t)get_le32(b) | ((uint64_t)get_le32(b + 4) << 32);
+}
+
+static void free_pack_archives(void)
+{
+    for (uint32_t i = 0; i < s_archive_count; i++) {
+        HdPackArchive *a = &s_archives[i];
+        if (a->fp)
+            fclose(a->fp);
+        pthread_mutex_destroy(&a->mu);
+        free(a->pack_dir);
+        free(a->str_pool);
+        free(a->ht);
+        memset(a, 0, sizeof(*a));
+    }
+    s_archive_count = 0;
+}
+
+static void load_pack_archive(const char *pack_dir)
+{
+    if (!pack_dir || !*pack_dir || s_archive_count >= HDTEX_PACK_MAX)
+        return;
+
+    /* Avoid mounting the same pack directory twice */
+    for (uint32_t i = 0; i < s_archive_count; i++) {
+        if (s_archives[i].pack_dir && strcmp(s_archives[i].pack_dir, pack_dir) == 0)
+            return;
+    }
+
+    char apath[768];
+    snprintf(apath, sizeof apath, "%s/textures.hdpack", pack_dir);
+    FILE *fp = fopen(apath, "rb");
+    if (!fp)
+        return;
+
+    uint8_t hdr[32];
+    if (fread(hdr, 1, sizeof hdr, fp) != sizeof hdr || memcmp(hdr, "HDTEXPK1", 8) != 0) {
+        fprintf(stderr, "[hdtex] invalid pack header: %s\n", apath);
+        fclose(fp);
+        return;
+    }
+
+    uint32_t version = get_le32(hdr + 8);
+    uint32_t count = get_le32(hdr + 12);
+    uint64_t index_offset = get_le64(hdr + 16);
+    uint64_t index_size = get_le64(hdr + 24);
+    if (version != 1u || count == 0u || count > 200000u ||
+        index_offset < 32u || index_size == 0u || index_size > (64u * 1024u * 1024u)) {
+        fprintf(stderr, "[hdtex] unsupported pack metadata in %s (ver=%u count=%u idx=%llu sz=%llu)\n",
+                apath, version, count, (unsigned long long)index_offset, (unsigned long long)index_size);
+        fclose(fp);
+        return;
+    }
+
+    uint8_t *idx_buf = (uint8_t *)malloc((size_t)index_size);
+    if (!idx_buf) {
+        fclose(fp);
+        return;
+    }
+    if (fseeko(fp, (off_t)index_offset, SEEK_SET) != 0 ||
+        fread(idx_buf, 1, (size_t)index_size, fp) != (size_t)index_size) {
+        fprintf(stderr, "[hdtex] failed reading index from %s\n", apath);
+        free(idx_buf);
+        fclose(fp);
+        return;
+    }
+
+    /* Compute power-of-2 hash capacity >= 2 * count */
+    uint32_t ht_cap = 64u;
+    while (ht_cap < count * 2u) {
+        if (ht_cap >= (1u << 22)) {
+            free(idx_buf);
+            fclose(fp);
+            return;
+        }
+        ht_cap <<= 1;
+    }
+
+    HdPackEntry *ht = (HdPackEntry *)calloc(ht_cap, sizeof(*ht));
+    char *str_pool = (char *)malloc((size_t)index_size);
+    if (!ht || !str_pool) {
+        free(ht);
+        free(str_pool);
+        free(idx_buf);
+        fclose(fp);
+        return;
+    }
+
+    size_t pos = 0;
+    size_t str_pos = 0;
+    uint32_t inserted = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        if (pos + 20u > (size_t)index_size)
+            break;
+        uint64_t offset = get_le64(idx_buf + pos + 0);
+        uint32_t comp_size = get_le32(idx_buf + pos + 8);
+        uint32_t raw_size = get_le32(idx_buf + pos + 12);
+        uint16_t flags = get_le16(idx_buf + pos + 16);
+        uint16_t path_len = get_le16(idx_buf + pos + 18);
+        pos += 20u;
+        if (path_len == 0u || pos + path_len > (size_t)index_size ||
+            str_pos + path_len + 1u > (size_t)index_size)
+            break;
+        if (offset < 32u || (flags != 0u && flags != 1u) || raw_size < 128u || comp_size == 0u)
+            break;
+
+        uint32_t path_off = (uint32_t)str_pos;
+        memcpy(str_pool + str_pos, idx_buf + pos, path_len);
+        str_pool[str_pos + path_len] = '\0';
+        str_pos += path_len + 1u;
+        pos += path_len;
+
+        const char *rel = str_pool + path_off;
+        uint32_t slot = fnv1a_str(rel) & (ht_cap - 1u);
+        while (ht[slot].used) {
+            if (strcmp(str_pool + ht[slot].path_off, rel) == 0)
+                break;
+            slot = (slot + 1u) & (ht_cap - 1u);
+        }
+        if (!ht[slot].used)
+            inserted++;
+        ht[slot].offset = offset;
+        ht[slot].comp_size = comp_size;
+        ht[slot].raw_size = raw_size;
+        ht[slot].path_off = path_off;
+        ht[slot].flags = flags;
+        ht[slot].used = 1u;
+    }
+
+    free(idx_buf);
+    if (inserted != count) {
+        fprintf(stderr, "[hdtex] corrupt pack index in %s (parsed %u/%u)\n", apath, inserted, count);
+        free(ht);
+        free(str_pool);
+        fclose(fp);
+        return;
+    }
+
+    char *dir_dup = strdup(pack_dir);
+    if (!dir_dup) {
+        free(ht);
+        free(str_pool);
+        fclose(fp);
+        return;
+    }
+
+    HdPackArchive *a = &s_archives[s_archive_count++];
+    memset(a, 0, sizeof(*a));
+    a->pack_dir = dir_dup;
+    a->pack_dir_len = strlen(dir_dup);
+    a->fp = fp;
+    pthread_mutex_init(&a->mu, NULL);
+    a->str_pool = str_pool;
+    a->ht = ht;
+    a->ht_cap = ht_cap;
+    a->count = inserted;
+    fprintf(stderr, "[hdtex] mounted %s/textures.hdpack (%u entries)\n", pack_dir, inserted);
+}
+
+static const HdPackEntry *pack_archive_find(const HdPackArchive *a, const char *rel_path)
+{
+    if (!a->ht || !a->ht_cap || !rel_path || !*rel_path)
+        return NULL;
+    uint32_t slot = fnv1a_str(rel_path) & (a->ht_cap - 1u);
+    while (a->ht[slot].used) {
+        if (strcmp(a->str_pool + a->ht[slot].path_off, rel_path) == 0)
+            return &a->ht[slot];
+        slot = (slot + 1u) & (a->ht_cap - 1u);
+    }
+    return NULL;
+}
+
 static void load_manifest(const char *pack_dir)
 {
+    load_pack_archive(pack_dir);
+
     char mpath[512];
     snprintf(mpath, sizeof mpath, "%s/manifest.ini", pack_dir);
     FILE *fp = fopen(mpath, "r");
@@ -432,6 +656,7 @@ void nv2a_hdtex_shutdown(void)
     s_hits = 0;
     s_misses = 0;
     s_hits_fighters = s_hits_portraits = s_hits_tex = s_hits_ui = s_hits_other = 0;
+    free_pack_archives();
 }
 
 int nv2a_hdtex_enabled(void) { return s_count != 0 || s_wcount != 0; }
@@ -480,6 +705,132 @@ void nv2a_hdtex_hash(uint32_t format, uint32_t visible_w, uint32_t height,
     if (palette_bgra && palette_size)
         sha_update(&s, palette_bgra, palette_size);
     sha_final(&s, out_hash);
+}
+
+static int parse_dds_mem(uint8_t *buf, size_t buf_size, Nv2aHdTexImage *out)
+{
+    if (!buf || buf_size < 128u || memcmp(buf, "DDS ", 4) != 0)
+        return 0;
+
+    uint32_t dwSize, dwFlags, height, width, mips, pfFlags, fourcc;
+    memcpy(&dwSize,  buf + 4,  4);
+    memcpy(&dwFlags, buf + 8,  4);
+    memcpy(&height,  buf + 12, 4);
+    memcpy(&width,   buf + 16, 4);
+    memcpy(&mips,    buf + 28, 4);
+    memcpy(&pfFlags, buf + 80, 4);
+    memcpy(&fourcc,  buf + 84, 4);
+
+    if (dwSize != 124 || !width || !height || width > 4096 || height > 4096)
+        return 0;
+    if (!mips) mips = 1;
+    if (mips > 12) mips = 12;
+
+    Nv2aHdTexFormat fmt;
+    uint32_t block_bytes = 0;
+    if (fourcc == 0x31545844u)      { fmt = NV2A_HDTEX_FMT_BC1; block_bytes = 8;  } /* DXT1 */
+    else if (fourcc == 0x33545844u) { fmt = NV2A_HDTEX_FMT_BC2; block_bytes = 16; } /* DXT3 */
+    else if (fourcc == 0x35545844u) { fmt = NV2A_HDTEX_FMT_BC3; block_bytes = 16; } /* DXT5 */
+    else return 0;
+    (void)dwFlags; (void)pfFlags;
+
+    size_t total = 0;
+    uint32_t mw = width, mh = height;
+    for (uint32_t i = 0; i < mips; i++) {
+        uint32_t bw = (mw + 3u) / 4u;
+        uint32_t bh = (mh + 3u) / 4u;
+        total += (size_t)bw * bh * block_bytes;
+        if (mw > 1) mw >>= 1;
+        if (mh > 1) mh >>= 1;
+    }
+
+    if (buf_size < 128u + total)
+        return 0;
+
+    memmove(buf, buf + 128u, total);
+
+    out->format = fmt;
+    out->width = width;
+    out->height = height;
+    out->mip_count = mips;
+    out->data = buf;
+    out->data_size = total;
+    return 1;
+}
+
+static int load_dds_from_archives(const char *full_path, Nv2aHdTexImage *out)
+{
+    if (!s_archive_count || !full_path)
+        return 0;
+
+    for (uint32_t i = 0; i < s_archive_count; i++) {
+        HdPackArchive *a = &s_archives[i];
+        if (!a->fp || strncmp(full_path, a->pack_dir, a->pack_dir_len) != 0 ||
+            full_path[a->pack_dir_len] != '/')
+            continue;
+
+        const char *rel = full_path + a->pack_dir_len + 1u;
+        const HdPackEntry *e = pack_archive_find(a, rel);
+        if (!e) {
+            size_t rlen = strlen(rel);
+            if (rlen > 4u && strcasecmp(rel + rlen - 4u, ".png") == 0 && rlen < 768u) {
+                char alt[768];
+                memcpy(alt, rel, rlen - 4u);
+                strcpy(alt + rlen - 4u, ".dds");
+                e = pack_archive_find(a, alt);
+            }
+        }
+        if (!e)
+            continue;
+
+        uint8_t *raw_buf = (uint8_t *)malloc(e->raw_size);
+        if (!raw_buf)
+            return 0;
+
+        if (e->flags == 0u) {
+            if (e->comp_size != e->raw_size) {
+                free(raw_buf);
+                return 0;
+            }
+            pthread_mutex_lock(&a->mu);
+            int ok = (fseeko(a->fp, (off_t)e->offset, SEEK_SET) == 0 &&
+                      fread(raw_buf, 1, e->raw_size, a->fp) == e->raw_size);
+            pthread_mutex_unlock(&a->mu);
+            if (!ok) {
+                free(raw_buf);
+                return 0;
+            }
+        } else {
+            uint8_t *comp_buf = (uint8_t *)malloc(e->comp_size);
+            if (!comp_buf) {
+                free(raw_buf);
+                return 0;
+            }
+            pthread_mutex_lock(&a->mu);
+            int ok = (fseeko(a->fp, (off_t)e->offset, SEEK_SET) == 0 &&
+                      fread(comp_buf, 1, e->comp_size, a->fp) == e->comp_size);
+            pthread_mutex_unlock(&a->mu);
+            if (!ok) {
+                free(comp_buf);
+                free(raw_buf);
+                return 0;
+            }
+            int dec = LZ4_decompress_safe((const char *)comp_buf, (char *)raw_buf,
+                                          (int)e->comp_size, (int)e->raw_size);
+            free(comp_buf);
+            if (dec != (int)e->raw_size) {
+                free(raw_buf);
+                return 0;
+            }
+        }
+
+        if (!parse_dds_mem(raw_buf, e->raw_size, out)) {
+            free(raw_buf);
+            return 0;
+        }
+        return 1;
+    }
+    return 0;
 }
 
 static int load_dds(const char *path, Nv2aHdTexImage *out)
@@ -623,19 +974,21 @@ int nv2a_hdtex_load_path(const char *path, Nv2aHdTexImage *out)
     if (!path || !*path)
         return 0;
     size_t len = strlen(path);
-    int ok = 0;
-    if (len > 4 && strcasecmp(path + len - 4, ".dds") == 0) {
-        ok = load_dds(path, out);
-    } else if (len > 4 && strcasecmp(path + len - 4, ".png") == 0) {
-        /* Prefer pre-converted .dds sibling lazily at load time */
-        char dds_path[768];
-        if (len < sizeof(dds_path)) {
-            memcpy(dds_path, path, len - 4);
-            strcpy(dds_path + len - 4, ".dds");
-            ok = load_dds(dds_path, out);
+    int ok = load_dds_from_archives(path, out);
+    if (!ok) {
+        if (len > 4 && strcasecmp(path + len - 4, ".dds") == 0) {
+            ok = load_dds(path, out);
+        } else if (len > 4 && strcasecmp(path + len - 4, ".png") == 0) {
+            /* Prefer pre-converted .dds sibling lazily at load time */
+            char dds_path[768];
+            if (len < sizeof(dds_path)) {
+                memcpy(dds_path, path, len - 4);
+                strcpy(dds_path + len - 4, ".dds");
+                ok = load_dds(dds_path, out);
+            }
+            if (!ok)
+                ok = load_png(path, out);
         }
-        if (!ok)
-            ok = load_png(path, out);
     }
     return ok;
 }
