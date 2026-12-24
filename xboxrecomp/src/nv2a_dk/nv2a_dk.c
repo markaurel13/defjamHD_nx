@@ -2089,7 +2089,7 @@ static int dk_init(void)
             if (rc > 1.0f) rc = 1.0f;
             s_rcas_strength = rc;
         } else {
-            s_rcas_strength = 0.35f;
+            s_rcas_strength = 0.0f;
         }
         s_rcas_con = exp2f(-(1.0f - s_rcas_strength) * 2.0f);
         const char *env_fxaa = getenv("DEFJAM_FXAA");

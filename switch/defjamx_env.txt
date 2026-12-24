@@ -1,7 +1,7 @@
 # Def Jam: Fight for NY on Nintendo Switch: settings.
 # This file sits next to defjamx.nro (sdmc:/switch/defjamx/). One KEY=VALUE per
-# line; lines starting with # are ignored. Everything is commented out: the
-# defaults are what the release was tested with. Change one thing at a time.
+# line; lines starting with # are ignored. Defaults match the built-in .nro
+# settings; change one thing at a time.
 
 # --- Game files ---------------------------------------------------------------
 
@@ -10,11 +10,10 @@
 
 # --- Clocks -------------------------------------------------------------------
 
-# The CPU limits this port. These raise the clocks while the game runs (the old
-# ones come back on exit): smoother busy scenes, more heat and battery.
+# Official Nintendo Switch boosted handheld GPU profile (CPU stays stock 1020 MHz).
 # sys-clk, when installed, may override them with its own profile.
 #DEFJAM_CPU_MHZ=1785
-#DEFJAM_GPU_MHZ=768
+DEFJAM_GPU_MHZ=384
 #DEFJAM_MEM_MHZ=1600
 
 # --- Picture and sound --------------------------------------------------------
@@ -23,8 +22,20 @@
 #RECOMP_WIDESCREEN=1
 # Render at a multiple of the original resolution (0.5 to 2). Above 1 costs GPU time.
 #RECOMP_GL_SCALE=1
+# Deko3D vertical internal render target height (360..1080; 480 = original 1280x480, 720 = 1280x720).
+DEFJAM_RT_HEIGHT=480
+# Anisotropic filtering (1..16) and mipmap LOD bias (-1.0..1.0).
+DEFJAM_AF=16
+DEFJAM_LOD_BIAS=-0.25
+# AMD FidelityFX RCAS sharpening in present pass (0.0 = off, 1.0 = max).
+DEFJAM_RCAS=0
+# Single-pass FXAA anti-aliasing in present pass (0 = off, 1 = on; overrides RCAS).
+DEFJAM_FXAA=0
 # Master volume, 0 to 100.
 #RECOMP_AUDIO_VOLUME=50
+
+# Deterministic HD texture pack order (last wins: es-zarf overrides English menu-ui-hd-wide).
+DEFJAM_TEXTURE_PACKS=hd-textures-high-v1-1-0;hd-fighters-v1-1-0;hd-fighter-portraits-v1-0-1;menu-ui-hd-wide-v1-7-1;es-zarf
 
 # --- Troubleshooting ----------------------------------------------------------
 
@@ -33,6 +44,6 @@
 # FPS & draw-call telemetry in defjamx_log.txt every 10 s.
 RECOMP_FPS_LOG=1
 # Everything in the log, for bug reports.
-RECOMP_QUIET=0
+#RECOMP_QUIET=0
 # Sampling profiler: writes prof.bin next to the log (a few percent of one core).
 #RECOMP_NX_PROFILE=1

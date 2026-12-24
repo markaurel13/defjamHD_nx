@@ -1117,7 +1117,7 @@ static void clk_apply(void)
     int gpu_via_apm = 0;
     for (i = 0; i < 3; i++) {
         const char *e = getenv(s_clk[i].env);
-        double mhz = e ? atof(e) : 0;
+        double mhz = e ? atof(e) : (i == 1 ? 384.0 : 0.0);
         s_clk[i].want_hz = mhz > 0 ? (u32)(mhz * 1e6 + 0.5) : 0;
         if (s_clk[i].want_hz > s_clk[i].cap_hz)
             s_clk[i].want_hz = s_clk[i].cap_hz;
