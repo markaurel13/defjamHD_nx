@@ -2676,7 +2676,7 @@ loc_00017D84: ;
  * CC: cdecl, 3 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_00017D90(void)
+void sub_00017D90_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* frameless: caller's frame */
@@ -4129,7 +4129,7 @@ loc_000185F0: ;
  * CC: cdecl, 2 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_00018600(void)
+void sub_00018600_gen(void)
 {
     RECOMP_PREEMPT();
     uint32_t g_eax = recomp_leaf_ld_eax(); uint32_t g_ecx = recomp_leaf_ld_ecx(); uint32_t g_esi = recomp_leaf_ld_esi(); uint32_t g_edi = recomp_leaf_ld_edi(); uint32_t g_esp = recomp_leaf_ld_esp(); /* registers in locals */
@@ -4187,7 +4187,7 @@ loc_00018630: ;
  * CC: cdecl, 2 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_00018640(void)
+void sub_00018640_gen(void)
 {
     RECOMP_PREEMPT();
     uint32_t g_eax = recomp_leaf_ld_eax(); uint32_t g_ecx = recomp_leaf_ld_ecx(); uint32_t g_esi = recomp_leaf_ld_esi(); uint32_t g_edi = recomp_leaf_ld_edi(); uint32_t g_esp = recomp_leaf_ld_esp(); /* registers in locals */

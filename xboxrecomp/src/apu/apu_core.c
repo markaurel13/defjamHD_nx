@@ -543,6 +543,8 @@ static void se_frame(MCPXAPUState *d)
  * APU frame thread (background processing)
  * ============================================================ */
 
+__attribute__((weak)) int defjam_mod_menu_is_open(void) { return 0; }
+
 static void *mcpx_apu_frame_thread(void *arg)
 {
     MCPXAPUState *d = MCPX_APU_DEVICE(arg);
@@ -556,6 +558,11 @@ static void *mcpx_apu_frame_thread(void *arg)
     qemu_mutex_lock(&d->lock);
 
     while (!qatomic_read(&d->exiting)) {
+        if (defjam_mod_menu_is_open()) {
+            d->next_frame_time_us = 0;
+            qemu_cond_timedwait(&d->cond, &d->lock, 10);
+            continue;
+        }
         if (d->pause_requested && !g_test_tone.active && !g_mixer_active_count) {
             d->is_idle = true;
             qemu_cond_signal(&d->idle_cond);

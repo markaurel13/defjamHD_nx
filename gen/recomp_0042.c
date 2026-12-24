@@ -19025,7 +19025,6 @@ void sub_00156A50(void)
     ebp = g_ebp;  /* frameless: caller's frame */
     RECOMP_PREEMPT();
     uint32_t g_eax = recomp_leaf_ld_eax(); uint32_t g_ecx = recomp_leaf_ld_ecx(); uint32_t g_edx = recomp_leaf_ld_edx(); uint32_t g_ebx = recomp_leaf_ld_ebx(); uint32_t g_esi = recomp_leaf_ld_esi(); uint32_t g_edi = recomp_leaf_ld_edi(); uint32_t g_esp = recomp_leaf_ld_esp(); /* registers in locals */
-    uint32_t _d_esi_in = g_esi, _d_esp_in = g_esp, _d_esp_ic = 0, _d_tgt = 0, _d_op = 0, _d_esi_ic = 0;
     int _flags = 0; /* fallback flag var */
     uint32_t _fa = 0, _fb = 0;
     int32_t _fas = 0, _fbs = 0;
@@ -19135,22 +19134,16 @@ loc_00156AE9: ;
 
 loc_00156AED: ;
     ecx = esp + 0x10;
-    _d_esp_ic = g_esp; _d_op = eax; _d_esi_ic = esi; _d_tgt = MEM32(eax * 4 + 0x2E95B8);
     { uint32_t _icall_esp = g_esp;
     PUSH32(esp, ecx);
     PUSH32(esp, esi);
-    { uint32_t _icall_target = _d_tgt; PUSH32(esp, 0x00156AFAu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, 0x00156AF3u); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); } /* indirect call */
+    { uint32_t _icall_target = MEM32(eax * 4 + 0x2E95B8); PUSH32(esp, 0x00156AFAu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, 0x00156AF3u); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); } /* indirect call */
     }
 
 loc_00156AFA: ;
     _fb = (uint32_t)(8) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
     esp = esp + 8;
     _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
-    if (g_esp != _d_esp_ic || esi != _d_esi_ic) {
-        fprintf(stderr, "  [DIAG-156A50] icall op=%u tgt=0x%08X esp 0x%08X->0x%08X esi 0x%08X->0x%08X\n",
-                _d_op, _d_tgt, _d_esp_ic, g_esp, _d_esi_ic, esi);
-        fflush(stderr);
-    }
     goto loc_00156AA8;
 
 loc_00156AFF: ;
@@ -19235,11 +19228,6 @@ loc_00156B63: ;
     esp = esp + 0x18;
     _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
     esp += 16;
-    if (g_esi != _d_esi_in || g_esp != _d_esp_in + 12) {
-        fprintf(stderr, "  [DIAG-156A50] ret esi 0x%08X->0x%08X esp 0x%08X->0x%08X\n",
-                _d_esi_in, g_esi, _d_esp_in, g_esp);
-        fflush(stderr);
-    }
     { recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); return; } /* ret 12 */
 
     recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); /* registers back at the end */

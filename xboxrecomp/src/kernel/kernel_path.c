@@ -504,6 +504,9 @@ translate:
 #include <unistd.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+
+/* Optional per-file redirect for game assets (e.g., patched djv2.sod for restored songs). */
+int (*g_xbox_game_file_redirect)(const char *relative, char *out_path, size_t out_size) = NULL;
 #include <sys/types.h>
 #include <dirent.h>
 #include <errno.h>
@@ -697,6 +700,20 @@ int xbox_path_is_known_missing(const char *host_path)
     return miss_cache_has(host_path);
 }
 
+static int is_writable_relpath(const char *rel)
+{
+    if (!rel) return 0;
+    if (strncasecmp(rel, "UDATA", 5) == 0 && (rel[5] == '/' || rel[5] == '\0'))
+        return 1;
+    if (strncasecmp(rel, "TDATA", 5) == 0 && (rel[5] == '/' || rel[5] == '\0'))
+        return 1;
+    if (strncasecmp(rel, "Cache", 5) == 0 && (rel[5] == '/' || rel[5] == '\0'))
+        return 1;
+    if (strncasecmp(rel, "SystemData", 10) == 0 && (rel[10] == '/' || rel[10] == '\0'))
+        return 1;
+    return 0;
+}
+
 static int fix_case(char *path, size_t base_len, int is_readonly_disc)
 {
     struct stat st;
@@ -842,7 +859,8 @@ translate:
             while (n > 1 && host_path_buf[n - 1] == '/')
                 host_path_buf[--n] = '\0';
         }
-        fix_case(host_path_buf, strlen(base_dir), base_dir == s_game_dir);
+        fix_case(host_path_buf, strlen(base_dir),
+                 base_dir == s_game_dir && !is_writable_relpath(remainder_posix));
 
         /* Optional language pack archive override (set by Switch auto-lang init). */
         if (base_dir == s_game_dir) {
@@ -869,6 +887,12 @@ translate:
                         }
                         break;
                     }
+                }
+            }
+            if (g_xbox_game_file_redirect) {
+                char redir[MAX_PATH];
+                if (g_xbox_game_file_redirect(remainder_posix, redir, sizeof(redir))) {
+                    snprintf(host_path_buf, buf_size, "%s", redir);
                 }
             }
         }

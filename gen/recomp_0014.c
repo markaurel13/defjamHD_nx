@@ -24224,7 +24224,7 @@ loc_00077034: ;
  * CC: thiscall, 1 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_00077040(void)
+void sub_00077040_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* frameless: caller's frame */

@@ -379,6 +379,8 @@ int xa2_queue_target(void)
     return g_aout_target;
 }
 
+__attribute__((weak)) int defjam_mod_menu_is_open(void) { return 0; }
+
 int xa2_submit_samples(const int16_t *samples, int num_samples)
 {
     int16_t tmp[AOUT_BUF_SAMPLES * AOUT_CHANNELS];
@@ -388,12 +390,16 @@ int xa2_submit_samples(const int16_t *samples, int num_samples)
     if (num_samples > AOUT_BUF_SAMPLES) num_samples = AOUT_BUF_SAMPLES;
 
     n = num_samples * AOUT_CHANNELS;
-    for (i = 0; i < n; i++) {
-        int a = samples[i] < 0 ? -samples[i] : samples[i];
-        if (a >= 32767) g_aout_stats.clipped++;
-        if (a > g_aout_stats.peak) g_aout_stats.peak = a;
+    if (defjam_mod_menu_is_open()) {
+        memset(tmp, 0, (size_t)n * sizeof(int16_t));
+    } else {
+        for (i = 0; i < n; i++) {
+            int a = samples[i] < 0 ? -samples[i] : samples[i];
+            if (a >= 32767) g_aout_stats.clipped++;
+            if (a > g_aout_stats.peak) g_aout_stats.peak = a;
+        }
+        apu_output_safety(samples, tmp, n);
     }
-    apu_output_safety(samples, tmp, n);
 
     mutexLock(&g_aout_mtx);
     aout_drain_locked();

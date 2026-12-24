@@ -11960,7 +11960,7 @@ loc_0004EEA0: ;
  * CC: cdecl, 2 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_0004EEC0(void)
+void sub_0004EEC0_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* frameless: caller's frame */
@@ -14167,7 +14167,7 @@ loc_0004FD51: ;
  * CC: thiscall, 0 params, returns int_or_void
  * Frame: standard_frame
  */
-void sub_0004FD80(void)
+void sub_0004FD80_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* prologue saves caller's frame */
@@ -17018,7 +17018,7 @@ loc_00050DF1: ;
  * CC: cdecl, 1 params, returns int_or_void
  * Frame: standard_frame
  */
-void sub_00050E00(void)
+void sub_00050E00_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* prologue saves caller's frame */

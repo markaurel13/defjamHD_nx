@@ -1585,7 +1585,7 @@ loc_000DA6B0: ;
  * CC: cdecl, 1 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_000DA8A0(void)
+void sub_000DA8A0_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* frameless: caller's frame */

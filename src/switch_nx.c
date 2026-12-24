@@ -337,6 +337,9 @@ static void perf_report(void)
 }
 
 static volatile int s_sys_core = -1;
+static pthread_t s_log_thread;
+static int s_log_thread_up = 0;
+static volatile int s_log_stop = 0;
 
 static void *log_flusher(void *arg)
 {
@@ -344,12 +347,16 @@ static void *log_flusher(void *arg)
     int pinned = 0;
     (void)arg;
     for (;;) {
-        svcSleepThread(500000000ull);
+        for (int i = 0; i < 10; i++) {
+            if (s_log_stop || s_log_off)
+                return NULL;
+            svcSleepThread(50000000ull);
+        }
         if (!pinned && s_sys_core >= 0) {
             svcSetThreadCoreMask(CUR_THREAD_HANDLE, s_sys_core, 1u << s_sys_core);
             pinned = 1;
         }
-        if (s_log_off)
+        if (s_log_off || s_log_stop)
             break;
         if (++n % 20 == 0)
             perf_report();
@@ -369,11 +376,8 @@ static int log_open(void)
     dup2(fileno(stdout), fileno(stderr));
     setvbuf(stdout, NULL, _IOLBF, 0);         /* lines reach memory in order */
     setvbuf(stderr, NULL, _IOLBF, 0);
-    {
-        pthread_t t;
-        if (pthread_create(&t, NULL, log_flusher, NULL) == 0)
-            pthread_detach(t);
-    }
+    if (pthread_create(&s_log_thread, NULL, log_flusher, NULL) == 0)
+        s_log_thread_up = 1;
     return 1;
 }
 
@@ -972,6 +976,50 @@ static u32 clk_apm_cfg_for_gpu_mhz(u32 mhz)
     return 0;
 }
 
+static int s_gpu_profile_mhz = 307;
+
+int switch_nx_get_gpu_mhz(void)
+{
+    if (s_apm_target_cfg == 0x92220008u) return 460;
+    if (s_apm_target_cfg == 0x00020004u) return 384;
+    if (s_apm_target_cfg == 0x00020003u) return 307;
+    return s_gpu_profile_mhz;
+}
+
+static void clk_restore(void);
+static void clk_keeper(void *arg);
+
+int switch_nx_set_gpu_mhz(int mhz)
+{
+    u32 cfg = clk_apm_cfg_for_gpu_mhz((u32)mhz);
+    if (!cfg) return 0; /* Only official handheld profiles 307/384/460 MHz are allowed */
+    if (!s_apm_up) {
+        Result rc = apmInitialize();
+        if (R_FAILED(rc)) {
+            printf("[clock] apmInitialize failed (0x%X)\n", rc);
+            return 0;
+        }
+        s_apm_up = 1;
+        apmGetPerformanceConfiguration(ApmPerformanceMode_Normal, &s_apm_old_cfg);
+        atexit(clk_restore);
+    }
+    Result rc = apmSetPerformanceConfiguration(ApmPerformanceMode_Normal, cfg);
+    if (R_FAILED(rc)) {
+        printf("[clock] apmSetPerformanceConfiguration(%d MHz) failed (0x%X)\n", mhz, rc);
+        return 0;
+    }
+    s_apm_target_cfg = cfg;
+    s_gpu_profile_mhz = mhz;
+    if (!s_clk_thread_up) {
+        if (R_SUCCEEDED(threadCreate(&s_clk_thread, clk_keeper, NULL, NULL, 0x4000, 0x3F,
+                                     s_sys_core >= 0 ? s_sys_core : -2))
+            && R_SUCCEEDED(threadStart(&s_clk_thread)))
+            s_clk_thread_up = 1;
+    }
+    printf("[clock] GPU handheld profile -> %d MHz (cfg 0x%08X)\n", mhz, cfg);
+    return 1;
+}
+
 static Result clk_get(int i, u32 *hz)
 {
     return s_clk_rst ? clkrstGetClockRate(&s_clk[i].s, hz) : pcvGetClockRate(s_clk[i].mod, hz);
@@ -1295,16 +1343,19 @@ u64 xbox_nx_vsync_seq(void)
     return __atomic_load_n(&s_hw_vsync_seq, __ATOMIC_ACQUIRE);
 }
 
+static volatile int s_vsync_stop = 0;
+static int s_vsync_owned_disp = 0;
+
 static void vsync_thread_fn(void *arg)
 {
     (void)arg;
-    for (;;) {
-        Result rc = eventWait(&s_vi_vsync, UINT64_MAX);
+    while (!s_vsync_stop) {
+        Result rc = eventWait(&s_vi_vsync, 50000000ULL);
+        if (s_vsync_stop)
+            break;
         if (R_SUCCEEDED(rc)) {
             __atomic_add_fetch(&s_hw_vsync_seq, 1, __ATOMIC_RELEASE);
             xbox_hw_vsync_notify();
-        } else {
-            svcSleepThread(1000000ULL);
         }
     }
 }
@@ -1353,6 +1404,8 @@ static void vsync_start(void)
             viCloseDisplay(&s_vi_disp);
         return;
     }
+    s_vsync_owned_disp = owned_disp;
+    s_vsync_stop = 0;
     s_vsync_started = 1;
     printf("[vsync] hardware VSync event thread started on core %d (prio 0x2A)\n",
            s_sys_core >= 0 ? s_sys_core : -2);
@@ -1419,10 +1472,64 @@ void switch_error_dialog(const char *msg, const char *details)
         fprintf(stderr, "[switch] error applet failed (0x%X)\n", rc);
 }
 
+void switch_sleep_ms(uint64_t ms)
+{
+    svcSleepThread(ms * 1000000ULL);
+}
+
+int switch_set_next_load(const char *nro_path)
+{
+    if (!nro_path || !nro_path[0])
+        return 0;
+    if (!envHasNextLoad()) {
+        fprintf(stderr, "[MODMENU] envHasNextLoad() is false; exiting cleanly\n");
+        return 0;
+    }
+    Result nrc = envSetNextLoad(nro_path, nro_path);
+    fprintf(stderr, "[MODMENU] envSetNextLoad(%s) rc=0x%X\n", nro_path, nrc);
+    return R_SUCCEEDED(nrc) ? 1 : 0;
+}
+
+void switch_exit_process(void)
+{
+    svcExitProcess();
+}
+
+static int s_shutdown_done = 0;
+
 void switch_shutdown(void)
 {
+    if (s_shutdown_done)
+        return;
+    s_shutdown_done = 1;
+
+    if (s_vsync_started) {
+        s_vsync_stop = 1;
+        threadWaitForExit(&s_vsync_thread);
+        threadClose(&s_vsync_thread);
+        eventClose(&s_vi_vsync);
+        if (s_vsync_owned_disp && s_vi_disp_valid) {
+            viCloseDisplay(&s_vi_disp);
+            s_vi_disp_valid = 0;
+            s_vsync_owned_disp = 0;
+        }
+        s_vsync_started = 0;
+    }
+
     clk_restore();
+
+    s_log_stop = 1;
+    if (s_log_thread_up) {
+        pthread_join(s_log_thread, NULL);
+        s_log_thread_up = 0;
+    }
+    fprintf(stderr, "[MODMENU] switch_shutdown: flushing log and calling socketExit\n");
     log_flush(1);
+    if (s_log_fd >= 0) {
+        fsync(s_log_fd);
+        close(s_log_fd);
+        s_log_fd = -1;
+    }
     socketExit();
 }
 

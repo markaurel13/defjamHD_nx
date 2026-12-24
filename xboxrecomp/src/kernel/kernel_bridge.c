@@ -2227,7 +2227,8 @@ static void bridge_NtWaitForSingleObjectEx(void)
     uint32_t timeout_ptr = STACK_ARG(3);
 
     static int logged = 0;
-    if (logged++ < 20) {
+    if (logged < 20) {
+        logged++;
         fprintf(stderr, "  [KERNEL] NtWaitForSingleObjectEx: token=0x%08X "
                 "handle=%p timeout=%s\n",
                 STACK_ARG(0), handle, timeout_ptr ? "finite" : "INFINITE");
@@ -2336,7 +2337,8 @@ static void bridge_NtWaitForMultipleObjectsEx(void)
 
     {
         static int logged;
-        if (logged++ < 20) {
+        if (logged < 20) {
+            logged++;
             fprintf(stderr, "  [KERNEL] NtWaitForMultipleObjectsEx: count=%u type=%u timeout=%s\n",
                     count, wait_type, timeout_ptr ? "finite" : "INFINITE");
             for (i = 0; i < count; i++)
@@ -2996,7 +2998,7 @@ deliver_vblank:
         dpc_unlock();
         if (claimed < 0 || !queued)
             xbox_Nv2aVblankDrop();
-        if (n++ < 3)
+        if (n < 3 && ++n)
             fprintf(stderr, "  [NV2A] vblank -> ISR %s\n",
                     claimed < 0 ? "not callable" :
                     claimed ? "claimed it" : "declined it");
@@ -3028,7 +3030,8 @@ static void kernel_ptimer_tick(void)
     dpc_unlock();
     if (claimed < 0 || !queued)
         xbox_Nv2aPtimerDrop();
-    if (n++ < 3) {
+    if (n < 3) {
+        n++;
         fprintf(stderr, "  [NV2A] PTIMER alarm -> ISR %s\n",
                 claimed < 0 ? "not callable" :
                 claimed ? "claimed it" : "declined it");
@@ -5046,7 +5049,7 @@ static void bridge_KeSetBasePriorityThread(void)
 {
     HANDLE h = guest_thread_host(STACK_ARG(0));
     static int shown;
-    if (shown++ < 16)
+    if (shown < 16 && ++shown)
         fprintf(stderr, "  [KERNEL] KeSetBasePriorityThread(0x%08X, %d)%s\n",
                 STACK_ARG(0), (int)STACK_ARG(1), h ? "" : " -- unknown thread");
     g_eax = h ? (uint32_t)xbox_KeSetBasePriorityThread(h, (LONG)STACK_ARG(1)) : 0;
@@ -6014,7 +6017,8 @@ static void bridge_NtDuplicateObject(void)
     if (!DuplicateHandle(GetCurrentProcess(), src, GetCurrentProcess(),
                          &dup, 0, FALSE, opts)) {
         static int logged = 0;
-        if (logged++ < 8) {
+        if (logged < 8) {
+            logged++;
             fprintf(stderr, "  [KERNEL] NtDuplicateObject: token=0x%08X "
                     "handle=%p failed (error %lu)\n",
                     STACK_ARG(0), src, (unsigned long)GetLastError());
@@ -8189,7 +8193,7 @@ static void bridge_KeSetPriorityThread(void)
     HANDLE h = guest_thread_host(STACK_ARG(0));
     LONG p = (LONG)STACK_ARG(1);
     static int shown;
-    if (shown++ < 16)
+    if (shown < 16 && ++shown)
         fprintf(stderr, "  [KERNEL] KeSetPriorityThread(0x%08X, %d)%s\n",
                 STACK_ARG(0), (int)p, h ? "" : " -- unknown thread");
     g_eax = 8;                                   /* previous: assume normal */

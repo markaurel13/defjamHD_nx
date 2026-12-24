@@ -57,6 +57,20 @@ set(GAME_SOURCES
     src/widescreen.c
     src/switch_nx.c
     src/prof_linux.c
+    src/options_volume.c
+    src/skip_intro.c
+    src/pc_restart_match.c
+    src/song_decoders.c
+    src/song_convert.c
+    src/song_library.c
+    src/song_store.c
+    src/song_cursor.c
+    src/pc_songs.c
+    src/subtitles.c
+    src/pc_speech_subs.c
+    src/fighter_portraits.c
+    src/unlock_ram.c
+    src/mod_menu.c
 )
 
 if(WIN32)
@@ -114,6 +128,8 @@ else()
     endif()
     set_source_files_properties(${RECOMP_GEN_SOURCES} PROPERTIES
         COMPILE_OPTIONS "${DEFJAM_GEN_FLAGS}")
+    set_source_files_properties(src/song_decoders.c PROPERTIES
+        COMPILE_OPTIONS "-w;-O2")
     target_link_libraries(${PROJECT_NAME} PRIVATE m)
 endif()
 
@@ -138,9 +154,19 @@ if(NINTENDO_SWITCH)
 
     if(DEFJAM_DEKO3D)
         # Pure bare-metal Deko3D + patched uam + direct libnx audout: NO Mesa, NO EGL, NO SDL audio wraps!
-        target_link_libraries(${PROJECT_NAME} PRIVATE deko3d uamlib png16 z nx m stdc++)
+        target_include_directories(${PROJECT_NAME} PRIVATE
+            "$ENV{DEVKITPRO}/portlibs/switch/include"
+            "$ENV{DEVKITPRO}/portlibs/switch/include/freetype2")
+        target_link_libraries(${PROJECT_NAME} PRIVATE
+            deko3d uamlib freetype harfbuzz freetype bz2 png16 z nx m stdc++)
         target_link_options(${PROJECT_NAME} PRIVATE
-            "LINKER:--wrap=viOpenDisplay")
+            "LINKER:--wrap=viOpenDisplay"
+            "LINKER:--wrap=sub_0006BC90"
+            "LINKER:--wrap=sub_00079B60"
+            "LINKER:--wrap=sub_0007A8F0"
+            "LINKER:--wrap=sub_000CD0D0"
+            "LINKER:--wrap=sub_00045180"
+            "LINKER:--wrap=sub_0001B0B0")
     elseif(DEFJAM_VULKAN)
         # No GL: SDL is only the audio output; NVK comes with nv2a_vk.
         target_link_libraries(${PROJECT_NAME} PRIVATE nx m)

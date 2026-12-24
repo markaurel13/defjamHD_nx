@@ -795,3 +795,245 @@ void recomp_unimpl(const char *text, uint32_t va)
     }
     if (stop) abort();
 }
+
+/* ── Upstream QoL wrappers ─────────────────────────────────────────────── */
+#include "options_volume.h"
+#include "skip_intro.h"
+#include "pc_restart_match.h"
+#include "pc_songs.h"
+#include "song_store.h"
+#include "song_cursor.h"
+#include "subtitles.h"
+#include "pc_speech_subs.h"
+#include "unlock_ram.h"
+#include "fighter_portraits.h"
+
+extern void nv2a_portrait_flush(void);
+
+extern void __real_sub_0006BC90(void);
+void __wrap_sub_0006BC90(void)
+{
+    defjam_skip_intro_enter();
+    __real_sub_0006BC90();
+}
+
+extern void __real_sub_00079B60(void);
+void __wrap_sub_00079B60(void)
+{
+    pc_restart_match_tick(g_ecx, 0x2Cu);
+    __real_sub_00079B60();
+}
+
+extern void __real_sub_0007A8F0(void);
+void __wrap_sub_0007A8F0(void)
+{
+    pc_restart_match_tick(g_ecx, 0x34u);
+    __real_sub_0007A8F0();
+}
+
+extern void __real_sub_000CD0D0(void);
+void __wrap_sub_000CD0D0(void)
+{
+    pc_restart_match_pause_button(g_ecx, MEM32(g_esp + 4));
+    __real_sub_000CD0D0();
+}
+
+extern void __real_sub_00045180(void);
+void __wrap_sub_00045180(void)
+{
+    uint32_t text = pc_restart_match_pause_text(MEM32(g_esp));
+    if (text) {
+        g_eax = text;
+        g_esp += 8;
+        return; /* thiscall ret 4 */
+    }
+    __real_sub_00045180();
+}
+
+extern void __real_sub_0001B0B0(void);
+void __wrap_sub_0001B0B0(void)
+{
+    if (pc_restart_match_pause_heading(MEM32(g_esp)))
+        MEMF(g_esp + 12u) = 2.0f;
+    __real_sub_0001B0B0();
+}
+
+/* ── Custom Tracks (pc_songs / song_store / song_cursor) ───────────────── */
+extern void sub_00013340_gen(void);
+void sub_00013340(void)
+{
+    song_store_before_build(g_ecx);
+    sub_00013340_gen();
+    song_store_after_build();
+}
+
+extern void sub_00014540_gen(void);
+void sub_00014540(void)
+{
+    uint32_t manager = g_ecx;
+    song_store_before_load(manager);
+    sub_00014540_gen();
+    song_store_after_load(manager);
+    options_volume_after_load(manager);
+}
+
+extern void sub_00020C40_gen(void);
+void sub_00020C40(void) { song_store_build_playlist(sub_00020C40_gen, 0); }
+
+extern void sub_00020D70_gen(void);
+void sub_00020D70(void) { song_store_build_playlist(song_store_active() ? sub_00020C40_gen : sub_00020D70_gen, 1); }
+
+extern void sub_0004FD80_gen(void);
+void sub_0004FD80(void) { song_jukebox_build(sub_0004FD80_gen); }
+
+extern void sub_00050E00_gen(void);
+void sub_00050E00(void) { song_jukebox_enable(sub_00050E00_gen); }
+
+extern void sub_0004EEC0_gen(void);
+void sub_0004EEC0(void) { song_jukebox_play(sub_0004EEC0_gen); }
+
+extern void sub_00033590_gen(void);
+void sub_00033590(void) { song_info_add(); }
+
+extern void sub_00033630_gen(void);
+void sub_00033630(void) { song_info_find(); }
+
+extern void sub_0003BE50_gen(void);
+void sub_0003BE50(void) { song_info_before_random(); sub_0003BE50_gen(); }
+
+extern void sub_0003CFF0_gen(void);
+void sub_0003CFF0(void)
+{
+    song_store_set_playlist(sub_0003CFF0_gen);
+    song_store_playlist_built();
+}
+
+extern void sub_00068BA0_gen(void);
+void sub_00068BA0(void)
+{
+    char text[192];
+    uint32_t p = MEM32(g_esp + 4);
+    int i;
+    for (i = 0; p && i < (int)sizeof(text) - 1; i++) {
+        char c = (char)MEM8(p + (uint32_t)i);
+        if (!c) break;
+        text[i] = c;
+    }
+    text[i] = 0;
+    song_store_on_funccall(text);
+    defjam_unlock_ram_on_funccall(text);
+    sub_00068BA0_gen();
+}
+
+extern void sub_00077040_gen(void);
+void sub_00077040(void)
+{
+    song_cursor_game_tick();
+    defjam_unlock_ram_tick();
+    sub_00077040_gen();
+}
+
+extern void sub_00131080_gen(void);
+void sub_00131080(void)
+{
+    song_cursor_map_load();
+    sub_00131080_gen();
+}
+
+extern void sub_001350E0_gen(void);
+void sub_001350E0(void)
+{
+    song_cursor_play_node(MEM32(g_esp + 4));
+    sub_001350E0_gen();
+}
+
+extern void sub_001A4D90_gen(void);
+void sub_001A4D90(void)
+{
+    song_cursor_match_start();
+    pc_speech_subs_clear_match();
+    sub_001A4D90_gen();
+}
+
+/* ── Story & Voice Subtitles (subtitles.c / pc_speech_subs.c) ──────────── */
+extern void sub_000DA8A0_gen(void);
+void sub_000DA8A0(void)
+{
+    uint32_t state = g_ecx;
+    sub_000DA8A0_gen();
+    defjam_subtitles_after_nis_setup(state);
+}
+
+extern void sub_00034CF0_gen(void);
+void sub_00034CF0(void)
+{
+    uint32_t p = MEM32(g_esp + 8);
+    uint32_t fighter_idx = p ? MEM32(p) : 4u;
+    uint8_t was_played = (fighter_idx < 4u) ? MEM8(fighter_idx * 0x64u + 0x3403BCu) : 1u;
+    sub_00034CF0_gen();
+    if (fighter_idx < 4u && !was_played && MEM8(fighter_idx * 0x64u + 0x3403BCu) != 0u) {
+        uint32_t slot = 0;
+        for (uint32_t f = 0; f < fighter_idx; f++) {
+            if (MEM32(f * 0x64u + 0x3403A4u) != 0xFFFFFFFFu &&
+                MEM32(f * 0x64u + 0x3403B4u) != 0xFFFFFFFFu) {
+                slot++;
+            }
+        }
+        pc_speech_subs_play_intro(slot);
+    }
+}
+
+extern void sub_00034DE0_gen(void);
+void sub_00034DE0(void)
+{
+    pc_speech_subs_reset();
+    sub_00034DE0_gen();
+}
+
+extern void sub_00034E10_gen(void);
+void sub_00034E10(void)
+{
+    uint32_t p = MEM32(g_esp + 8);
+    uint32_t fighter_idx = p ? MEM32(p) : 4u;
+    uint8_t was_played = (fighter_idx < 4u) ? MEM8(fighter_idx * 0x64u + 0x3403BDu) : 1u;
+    sub_00034E10_gen();
+    if (fighter_idx < 4u && !was_played && MEM8(fighter_idx * 0x64u + 0x3403BDu) != 0u) {
+        pc_speech_subs_play_extro(fighter_idx);
+    }
+}
+
+extern void sub_00034FA0_gen(void);
+void sub_00034FA0(void)
+{
+    pc_speech_subs_reset();
+    sub_00034FA0_gen();
+}
+
+/* ── HD Story Portraits (fighter_portraits.c: 384x384 / 96x96) ─────────── */
+extern void sub_00017D90_gen(void);
+void sub_00017D90(void)
+{
+    if (MEM32(g_esp) == 0x000180BDu)
+        defjam_portrait_begin(g_ecx, MEM32(g_esp + 4));
+    sub_00017D90_gen();
+}
+
+extern void sub_00018600_gen(void);
+void sub_00018600(void)
+{
+    if (MEM32(g_esp) == 0x000179F0u) {
+        nv2a_portrait_flush();
+        defjam_portrait_store(128u, MEM32(g_esp + 4), MEM32(g_esp + 8));
+    }
+    sub_00018600_gen();
+}
+
+extern void sub_00018640_gen(void);
+void sub_00018640(void)
+{
+    if (MEM32(g_esp) == 0x000179E7u) {
+        nv2a_portrait_flush();
+        defjam_portrait_store(32u, MEM32(g_esp + 4), MEM32(g_esp + 8));
+    }
+    sub_00018640_gen();
+}

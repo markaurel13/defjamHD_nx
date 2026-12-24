@@ -27,11 +27,15 @@
 
 #include <xbox/xboxrecomp.h>
 #include "widescreen.h"
+#include "unlock_ram.h"
+#include "mod_menu.h"
 
 #ifdef __SWITCH__
 /* libnx lives in switch_nx.c: <switch.h> and the Win32 vocabulary collide. */
 void switch_boot(void);
 void switch_shutdown(void);
+void switch_sleep_ms(uint64_t ms);
+void switch_exit_process(void);
 void switch_error_dialog(const char *msg, const char *details);
 #elif !defined(_WIN32)
 int SDL_ShowSimpleMessageBox(uint32_t flags, const char *title, const char *message,
@@ -328,11 +332,14 @@ void xbox_gil_mark_main(void);
 void xbox_nx_spread_thread(void);   /* win32_compat.c: off core 0, all cores allowed */
 void xbox_nx_track_thread(void *entry);   /* win32_compat.c: Switch [perf] report */
 
+static volatile int s_game_done = 0;
+
 static void *game_thread(void *arg)
 {
     xbox_nx_spread_thread();
     xbox_nx_track_thread(NULL);          /* "game:" in the [perf] report */
     *(int *)arg = game_main();
+    s_game_done = 1;
     return NULL;
 }
 
@@ -341,16 +348,47 @@ int main(int argc, char **argv)
     pthread_attr_t attr;
     pthread_t th;
     int rc = 1;
+    int restart = 0;
 
     (void)argc;
-    (void)argv;
+    if (argc > 0 && argv && argv[0] && argv[0][0])
+        defjam_mod_menu_set_nro_path(argv[0]);
     switch_boot();
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, 16u * 1024 * 1024);
-    if (pthread_create(&th, &attr, game_thread, &rc) == 0)
-        pthread_join(th, NULL);
-    else
+    if (pthread_create(&th, &attr, game_thread, &rc) == 0) {
+        while (!s_game_done && !defjam_mod_menu_restart_requested())
+            switch_sleep_ms(20);
+        restart = defjam_mod_menu_restart_requested();
+        if (!restart)
+            pthread_join(th, NULL);
+    } else {
         fprintf(stderr, "[FATAL] cannot start the game thread\n");
+    }
+
+    if (restart) {
+        extern void xa2_shutdown(void);
+        extern void nv2a_dk_shutdown(void);
+        extern int  nv2a_dk_is_idle_for_restart(void);
+        int waited = 0;
+        fprintf(stderr, "[MODMENU] Main thread waiting for GPU idle (max 2s)...\n");
+        fflush(stderr);
+        while (!nv2a_dk_is_idle_for_restart() && waited < 100) {
+            switch_sleep_ms(20);
+            waited++;
+        }
+        fprintf(stderr, "[MODMENU] Main thread teardown: idle=%d waited=%dms\n",
+                nv2a_dk_is_idle_for_restart(), waited * 20);
+        fflush(stderr);
+
+        xa2_shutdown();
+        nv2a_dk_shutdown();
+        fprintf(stderr, "[MODMENU] Clean exit returning 0 from main()\n");
+        fflush(stderr);
+        switch_shutdown();
+        return 0;
+    }
+
     switch_shutdown();
     return rc;
 }
@@ -380,6 +418,8 @@ static int game_main(void)
         extern void defjam_prof_init(void);   /* prof_linux.c: DEFJAM_PROF */
         defjam_prof_init();
     }
+    defjam_mod_menu_load_config();
+    defjam_unlock_ram_init();
     if (getenv("DEFJAM_EXIT_TRACE"))
         atexit(print_guest_state);
 
@@ -503,6 +543,27 @@ static int game_main(void)
 
     xbox_kernel_init();
     xbox_path_init(game_dir, DEFJAM_DEFAULT_SAVE_DIR);
+    {
+        extern void pc_songs_init(const char *game_dir, const char *data_root);
+        extern void pc_speech_subs_load(const char *mod_dir);
+        extern int  pc_speech_subs_enabled(void);
+        extern void defjam_portraits_init(const char *data_root);
+        char data_root[512];
+        const char *slash = strrchr(DEFJAM_DEFAULT_SAVE_DIR, '/');
+        if (slash && slash > DEFJAM_DEFAULT_SAVE_DIR)
+            snprintf(data_root, sizeof(data_root), "%.*s",
+                     (int)(slash - DEFJAM_DEFAULT_SAVE_DIR), DEFJAM_DEFAULT_SAVE_DIR);
+        else
+            snprintf(data_root, sizeof(data_root), "%s", DEFJAM_DEFAULT_SAVE_DIR);
+
+        pc_songs_init(game_dir, data_root);
+        const char *lang_dir = getenv("DEFJAM_LANG_DIR");
+        if (lang_dir && lang_dir[0])
+            pc_speech_subs_load(lang_dir);
+        if (!pc_speech_subs_enabled())
+            pc_speech_subs_load(data_root);
+        defjam_portraits_init(data_root);
+    }
     xbox_kernel_bridge_init();
 
     g_esp = XBOX_STACK_TOP;

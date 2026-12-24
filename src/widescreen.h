@@ -25,6 +25,8 @@ float ws_init(void);
 
 float ws_aspect(void);   /* output aspect (e.g. 16/9), or 0 when disabled */
 float ws_k(void);        /* (4/3) / aspect (0.75 at 16:9), or 1 when disabled */
+int   ws_is_enabled(void);
+void  ws_set_enabled(int on);
 
 /* Hor+ horizontal FOV expansion matching vertical extent of `from` at `to`. */
 float ws_widen_fov(float fov_deg, float from, float to, float cap);

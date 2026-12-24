@@ -19,6 +19,33 @@ static int   s_ws_hud_live = 0;
 float ws_aspect(void) { return g_aspect; }
 float ws_k(void)      { return g_k; }
 
+int ws_is_enabled(void)
+{
+    return g_aspect > WS_DESIGN_ASPECT;
+}
+
+void ws_set_enabled(int on)
+{
+    const char *env_sf = getenv("RECOMP_WS_SIDE_FILL");
+    int side_fill = (env_sf && *env_sf == '0') ? 0 : 1;
+    setenv("RECOMP_WIDESCREEN", on ? "1" : "0", 1);
+    if (on) {
+        g_aspect = 16.0f / 9.0f;
+        g_k = WS_DESIGN_ASPECT / g_aspect;
+        nv2a_ws_configure(g_k, 1.0f);
+        nv2a_ws_set_side_fill(side_fill);
+        nv2a_ws_set_left_tag((float)WS_MENU_LEFT_TAG);
+        fprintf(stderr, "[WS] native Hor+ widescreen ON (runtime): k=%.4f\n", g_k);
+    } else {
+        g_aspect = 0.0f;
+        g_k = 1.0f;
+        nv2a_ws_configure(1.0f, 1.0f);
+        nv2a_ws_set_side_fill(0);
+        nv2a_ws_set_left_tag(0.0f);
+        fprintf(stderr, "[WS] widescreen OFF (4:3, runtime)\n");
+    }
+}
+
 /* Weak no-op defaults so non-Deko3D targets still link cleanly. */
 __attribute__((weak)) void nv2a_ws_configure(float k, float hud_reach) { (void)k; (void)hud_reach; }
 __attribute__((weak)) void nv2a_ws_hud_heartbeat(int bottom_rows)      { (void)bottom_rows; }

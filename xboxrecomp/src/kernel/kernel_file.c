@@ -315,6 +315,19 @@ NTSTATUS __stdcall xbox_NtClose(HANDLE Handle)
 {
     XBOX_TRACE(XBOX_LOG_FILE, "NtClose(handle=%p)", Handle);
     if (Handle && Handle != INVALID_HANDLE_VALUE) {
+        int rslot = ram_handle_slot(Handle);
+        if (rslot >= 0) {
+            pthread_mutex_lock(&s_ram_lock);
+            RamSaveHandle *rh = &s_ram_handles[rslot];
+            if (rh->used) {
+                if (rh->delete_on_close && rh->file_idx >= 0 && rh->file_idx < RAM_FILE_MAX)
+                    s_ram_files[rh->file_idx].deleted = 1;
+                rh->used = 0;
+            }
+            pthread_mutex_unlock(&s_ram_lock);
+            return STATUS_SUCCESS;
+        }
+        xbox_speech_notify_close(Handle);
         xbox_dir_forget(Handle);
         CloseHandle(Handle);
         return STATUS_SUCCESS;
@@ -877,6 +890,224 @@ static int handle_stat(HANDLE h, int fd, struct stat *st)
 
 extern int xbox_path_is_known_missing(const char *host_path);
 
+__attribute__((weak)) void xbox_speech_notify_path(const char *xbox_path) { (void)xbox_path; }
+__attribute__((weak)) void xbox_speech_notify_open(const char *xbox_path, void *handle) { (void)xbox_path; (void)handle; }
+__attribute__((weak)) void xbox_speech_notify_read(void *handle, uint64_t offset, const void *buf, uint32_t len) { (void)handle; (void)offset; (void)buf; (void)len; }
+__attribute__((weak)) void xbox_speech_notify_close(void *handle) { (void)handle; }
+
+/* ======================================================================== */
+/* In-RAM Copy-On-Write Save Sandbox (Unlock Everything protection)         */
+/*                                                                          */
+/* When enabled, ALL writes/creates/truncates/deletes under /UserData or    */
+/* /TitleData are served strictly from RAM. Real SDMC saves are copied into */
+/* RAM on first write (CoW) and are never modified or deleted on disk.      */
+/* ======================================================================== */
+#define RAM_FILE_MAX       32
+#define RAM_DIR_MAX        16
+#define RAM_HANDLE_MAX     64
+#define RAM_FILE_SIZE_CAP  (4u * 1024u * 1024u)
+#define RAM_HANDLE_TAG     0x52414D00u
+#define RAM_HANDLE_MASK    0xFFFFFF00u
+
+typedef struct {
+    int used;
+    int deleted;
+    char path[MAX_PATH];
+    uint8_t *data;
+    size_t size;
+    size_t cap;
+    time_t mtime;
+} RamSaveFile;
+
+typedef struct {
+    int used;
+    char path[MAX_PATH];
+} RamSaveDir;
+
+typedef struct {
+    int used;
+    int file_idx;        /* >= 0 for file, -1 for directory */
+    size_t pos;
+    int delete_on_close;
+    char dir_path[MAX_PATH];
+} RamSaveHandle;
+
+static pthread_mutex_t s_ram_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int s_ram_save_enabled = 0;
+static volatile uint32_t s_ram_write_count = 0;
+static RamSaveFile s_ram_files[RAM_FILE_MAX];
+static RamSaveDir s_ram_dirs[RAM_DIR_MAX];
+static RamSaveHandle s_ram_handles[RAM_HANDLE_MAX];
+
+void xbox_ram_save_enable(int enable)
+{
+    pthread_mutex_lock(&s_ram_lock);
+    if (enable && !s_ram_save_enabled) {
+        s_ram_save_enabled = 1;
+        fprintf(stderr, "[UNLOCK-RAM] Save sandbox ENABLED (Copy-On-Write in RAM, SDMC protected)\n");
+        fflush(stderr);
+    }
+    /* Note: once enabled in a session, we intentionally keep it active until restart
+     * so a tainted RAM profile can never leak back to SDMC. */
+    pthread_mutex_unlock(&s_ram_lock);
+}
+
+int xbox_ram_save_is_enabled(void)
+{
+    return s_ram_save_enabled;
+}
+
+uint32_t xbox_ram_save_write_count(void)
+{
+    return s_ram_write_count;
+}
+
+static int is_save_sandbox_path(const char *p)
+{
+    if (!p || !*p) return 0;
+    const char *s = p;
+    while (*s) {
+        if (*s == '/') {
+            if (strncasecmp(s + 1, "UserData", 8) == 0 && (s[9] == '/' || s[9] == '\0'))
+                return 1;
+            if (strncasecmp(s + 1, "TitleData", 9) == 0 && (s[10] == '/' || s[10] == '\0'))
+                return 1;
+            if (strncasecmp(s + 1, "UDATA", 5) == 0 && (s[6] == '/' || s[6] == '\0'))
+                return 1;
+            if (strncasecmp(s + 1, "TDATA", 5) == 0 && (s[6] == '/' || s[6] == '\0'))
+                return 1;
+        }
+        s++;
+    }
+    return 0;
+}
+
+static int ram_handle_slot(HANDLE h)
+{
+    uintptr_t v = (uintptr_t)h;
+    if ((v & (uintptr_t)RAM_HANDLE_MASK) != (uintptr_t)RAM_HANDLE_TAG)
+        return -1;
+    int slot = (int)(v & 0xFFu);
+    if (slot < 0 || slot >= RAM_HANDLE_MAX)
+        return -1;
+    return slot;
+}
+
+static HANDLE ram_handle_make(int slot)
+{
+    return (HANDLE)(uintptr_t)(RAM_HANDLE_TAG | (uint32_t)slot);
+}
+
+static int ram_find_file_locked(const char *path)
+{
+    for (int i = 0; i < RAM_FILE_MAX; i++) {
+        if (s_ram_files[i].used && strcasecmp(s_ram_files[i].path, path) == 0)
+            return i;
+    }
+    return -1;
+}
+
+static int ram_alloc_file_locked(const char *path)
+{
+    for (int i = 0; i < RAM_FILE_MAX; i++) {
+        if (!s_ram_files[i].used) {
+            memset(&s_ram_files[i], 0, sizeof(s_ram_files[i]));
+            s_ram_files[i].used = 1;
+            snprintf(s_ram_files[i].path, sizeof(s_ram_files[i].path), "%s", path);
+            s_ram_files[i].mtime = time(NULL);
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int ram_alloc_handle_locked(int file_idx, const char *dir_path)
+{
+    for (int i = 0; i < RAM_HANDLE_MAX; i++) {
+        if (!s_ram_handles[i].used) {
+            memset(&s_ram_handles[i], 0, sizeof(s_ram_handles[i]));
+            s_ram_handles[i].used = 1;
+            s_ram_handles[i].file_idx = file_idx;
+            if (dir_path)
+                snprintf(s_ram_handles[i].dir_path, sizeof(s_ram_handles[i].dir_path), "%s", dir_path);
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int ram_find_dir_locked(const char *path)
+{
+    for (int i = 0; i < RAM_DIR_MAX; i++) {
+        if (s_ram_dirs[i].used && strcasecmp(s_ram_dirs[i].path, path) == 0)
+            return i;
+    }
+    return -1;
+}
+
+static void ram_add_dir_locked(const char *path)
+{
+    if (ram_find_dir_locked(path) >= 0) return;
+    for (int i = 0; i < RAM_DIR_MAX; i++) {
+        if (!s_ram_dirs[i].used) {
+            s_ram_dirs[i].used = 1;
+            snprintf(s_ram_dirs[i].path, sizeof(s_ram_dirs[i].path), "%s", path);
+            return;
+        }
+    }
+}
+
+static int ram_ensure_cap_locked(RamSaveFile *f, size_t need)
+{
+    if (need > RAM_FILE_SIZE_CAP) return 0;
+    if (need <= f->cap) return 1;
+    size_t ncap = f->cap ? f->cap : 4096u;
+    while (ncap < need) {
+        ncap *= 2u;
+        if (ncap > RAM_FILE_SIZE_CAP) {
+            ncap = RAM_FILE_SIZE_CAP;
+            break;
+        }
+    }
+    uint8_t *nd = (uint8_t *)realloc(f->data, ncap);
+    if (!nd) return 0;
+    if (ncap > f->cap)
+        memset(nd + f->cap, 0, ncap - f->cap);
+    f->data = nd;
+    f->cap = ncap;
+    return 1;
+}
+
+static int ram_cow_load_from_disk_locked(RamSaveFile *f, const char *host_path)
+{
+    int fd = open(host_path, O_RDONLY);
+    if (fd < 0) return 0;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || (size_t)st.st_size > RAM_FILE_SIZE_CAP) {
+        close(fd);
+        return 0;
+    }
+    size_t sz = (size_t)st.st_size;
+    if (sz > 0) {
+        if (!ram_ensure_cap_locked(f, sz)) {
+            close(fd);
+            return 0;
+        }
+        size_t done = 0;
+        while (done < sz) {
+            ssize_t n = host_read(fd, f->data + done, sz - done);
+            if (n <= 0) break;
+            done += (size_t)n;
+        }
+        f->size = done;
+    } else {
+        f->size = 0;
+    }
+    f->mtime = st.st_mtime;
+    close(fd);
+    return 1;
+}
+
 NTSTATUS __stdcall xbox_NtCreateFile(
     PHANDLE FileHandle, ACCESS_MASK DesiredAccess,
     PXBOX_OBJECT_ATTRIBUTES ObjectAttributes, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
@@ -890,11 +1121,136 @@ NTSTATUS __stdcall xbox_NtCreateFile(
         return STATUS_INVALID_PARAMETER;
 
     const char* xbox_path = get_xbox_path(ObjectAttributes);
+    if (xbox_path && xbox_path[0])
+        xbox_speech_notify_path(xbox_path);
     if (!xbox_path || !xbox_translate_path(xbox_path, host_path, MAX_PATH)) {
         xbox_log(XBOX_LOG_ERROR, XBOX_LOG_FILE, "NtCreateFile: path translation failed");
         return STATUS_OBJECT_PATH_NOT_FOUND;
     }
-    if (xbox_path_is_known_missing(host_path)) {
+
+    if (s_ram_save_enabled && is_save_sandbox_path(host_path)) {
+        int is_dir = (CreateOptions & XBOX_FILE_DIRECTORY_FILE) != 0;
+        int want_write = (DesiredAccess & (XBOX_GENERIC_WRITE | XBOX_GENERIC_ALL |
+                          XBOX_FILE_WRITE_DATA | XBOX_FILE_APPEND_DATA | XBOX_DELETE)) != 0 ||
+                         CreateDisposition == XBOX_FILE_CREATE ||
+                         CreateDisposition == XBOX_FILE_SUPERSEDE ||
+                         CreateDisposition == XBOX_FILE_OVERWRITE ||
+                         CreateDisposition == XBOX_FILE_OVERWRITE_IF ||
+                         CreateDisposition == XBOX_FILE_OPEN_IF;
+        if (is_dir) {
+            struct stat dst;
+            int exists_disk = (stat(host_path, &dst) == 0 && S_ISDIR(dst.st_mode));
+            pthread_mutex_lock(&s_ram_lock);
+            int exists_ram = (ram_find_dir_locked(host_path) >= 0);
+            if (!exists_disk && !exists_ram) {
+                if (CreateDisposition == XBOX_FILE_CREATE || CreateDisposition == XBOX_FILE_OPEN_IF) {
+                    ram_add_dir_locked(host_path);
+                    exists_ram = 1;
+                } else {
+                    pthread_mutex_unlock(&s_ram_lock);
+                    if (IoStatusBlock) {
+                        IoStatusBlock->Status = STATUS_OBJECT_NAME_NOT_FOUND;
+                        IoStatusBlock->Information = 0;
+                    }
+                    return STATUS_OBJECT_NAME_NOT_FOUND;
+                }
+            }
+            if (CreateDisposition == XBOX_FILE_CREATE && exists_disk) {
+                pthread_mutex_unlock(&s_ram_lock);
+                return STATUS_OBJECT_NAME_COLLISION;
+            }
+            int hslot = ram_alloc_handle_locked(-1, host_path);
+            pthread_mutex_unlock(&s_ram_lock);
+            if (hslot < 0) return STATUS_NO_MEMORY;
+            *FileHandle = ram_handle_make(hslot);
+            if (IoStatusBlock) {
+                IoStatusBlock->Status = STATUS_SUCCESS;
+                IoStatusBlock->Information = (CreateDisposition == XBOX_FILE_CREATE) ? 2 : 1;
+            }
+            return STATUS_SUCCESS;
+        }
+
+        pthread_mutex_lock(&s_ram_lock);
+        int fidx = ram_find_file_locked(host_path);
+        if (fidx >= 0) {
+            RamSaveFile *rf = &s_ram_files[fidx];
+            if (rf->deleted) {
+                if (CreateDisposition == XBOX_FILE_OPEN || CreateDisposition == XBOX_FILE_OVERWRITE) {
+                    pthread_mutex_unlock(&s_ram_lock);
+                    if (IoStatusBlock) {
+                        IoStatusBlock->Status = STATUS_OBJECT_NAME_NOT_FOUND;
+                        IoStatusBlock->Information = 0;
+                    }
+                    return STATUS_OBJECT_NAME_NOT_FOUND;
+                }
+                rf->deleted = 0;
+                rf->size = 0;
+                rf->mtime = time(NULL);
+            } else {
+                if (CreateDisposition == XBOX_FILE_CREATE) {
+                    pthread_mutex_unlock(&s_ram_lock);
+                    return STATUS_OBJECT_NAME_COLLISION;
+                }
+                if (CreateDisposition == XBOX_FILE_SUPERSEDE ||
+                    CreateDisposition == XBOX_FILE_OVERWRITE ||
+                    CreateDisposition == XBOX_FILE_OVERWRITE_IF) {
+                    rf->size = 0;
+                    rf->mtime = time(NULL);
+                }
+            }
+            int hslot = ram_alloc_handle_locked(fidx, host_path);
+            pthread_mutex_unlock(&s_ram_lock);
+            if (hslot < 0) return STATUS_NO_MEMORY;
+            *FileHandle = ram_handle_make(hslot);
+            if (IoStatusBlock) {
+                IoStatusBlock->Status = STATUS_SUCCESS;
+                IoStatusBlock->Information = (CreateDisposition == XBOX_FILE_CREATE) ? 2 : 1;
+            }
+            return STATUS_SUCCESS;
+        }
+
+        if (want_write) {
+            struct stat st;
+            int exists_disk = (stat(host_path, &st) == 0 && S_ISREG(st.st_mode));
+            if (CreateDisposition == XBOX_FILE_CREATE && exists_disk) {
+                pthread_mutex_unlock(&s_ram_lock);
+                return STATUS_OBJECT_NAME_COLLISION;
+            }
+            if ((CreateDisposition == XBOX_FILE_OPEN || CreateDisposition == XBOX_FILE_OVERWRITE) && !exists_disk) {
+                pthread_mutex_unlock(&s_ram_lock);
+                if (IoStatusBlock) {
+                    IoStatusBlock->Status = STATUS_OBJECT_NAME_NOT_FOUND;
+                    IoStatusBlock->Information = 0;
+                }
+                return STATUS_OBJECT_NAME_NOT_FOUND;
+            }
+            fidx = ram_alloc_file_locked(host_path);
+            if (fidx < 0) {
+                pthread_mutex_unlock(&s_ram_lock);
+                return STATUS_NO_MEMORY;
+            }
+            if (exists_disk &&
+                CreateDisposition != XBOX_FILE_SUPERSEDE &&
+                CreateDisposition != XBOX_FILE_OVERWRITE &&
+                CreateDisposition != XBOX_FILE_OVERWRITE_IF) {
+                ram_cow_load_from_disk_locked(&s_ram_files[fidx], host_path);
+            }
+            int hslot = ram_alloc_handle_locked(fidx, host_path);
+            pthread_mutex_unlock(&s_ram_lock);
+            if (hslot < 0) return STATUS_NO_MEMORY;
+            *FileHandle = ram_handle_make(hslot);
+            if (IoStatusBlock) {
+                IoStatusBlock->Status = STATUS_SUCCESS;
+                IoStatusBlock->Information = exists_disk ? 1 : 2;
+            }
+            return STATUS_SUCCESS;
+        }
+        pthread_mutex_unlock(&s_ram_lock);
+        /* Read-only access to a file not yet modified in RAM: fall through to real SDMC read. */
+    }
+    /* Never block creating a file or directory with the negative lookup cache. */
+    if ((CreateDisposition == XBOX_FILE_OPEN || CreateDisposition == XBOX_FILE_OVERWRITE)
+            && xbox_path_is_known_missing(host_path)) {
         if (IoStatusBlock) {
             IoStatusBlock->Status = STATUS_OBJECT_NAME_NOT_FOUND;
             IoStatusBlock->Information = 0;
@@ -938,6 +1294,8 @@ NTSTATUS __stdcall xbox_NtCreateFile(
     }
 
     *FileHandle = w32_open_handle(fd, host_path);
+    if (xbox_path && xbox_path[0] && *FileHandle)
+        xbox_speech_notify_open(xbox_path, *FileHandle);
     if (IoStatusBlock) {
         IoStatusBlock->Status = STATUS_SUCCESS;
         IoStatusBlock->Information = (CreateDisposition == XBOX_FILE_CREATE) ? 2 : 1;
@@ -1081,6 +1439,41 @@ NTSTATUS __stdcall xbox_NtReadFile(
     if (!IoStatusBlock)
         return STATUS_INVALID_PARAMETER;
 
+    {
+        int rslot = ram_handle_slot(FileHandle);
+        if (rslot >= 0) {
+            pthread_mutex_lock(&s_ram_lock);
+            RamSaveHandle *rh = &s_ram_handles[rslot];
+            if (!rh->used || rh->file_idx < 0 || rh->file_idx >= RAM_FILE_MAX) {
+                pthread_mutex_unlock(&s_ram_lock);
+                IoStatusBlock->Status = STATUS_INVALID_HANDLE;
+                return STATUS_INVALID_HANDLE;
+            }
+            RamSaveFile *rf = &s_ram_files[rh->file_idx];
+            size_t off = (ByteOffset && ByteOffset->QuadPart >= 0) ? (size_t)ByteOffset->QuadPart : rh->pos;
+            if (off >= rf->size) {
+                pthread_mutex_unlock(&s_ram_lock);
+                IoStatusBlock->Information = 0;
+                if (Length > 0) {
+                    IoStatusBlock->Status = STATUS_END_OF_FILE;
+                    return STATUS_END_OF_FILE;
+                }
+                IoStatusBlock->Status = STATUS_SUCCESS;
+                return STATUS_SUCCESS;
+            }
+            size_t avail = rf->size - off;
+            size_t n = (Length < avail) ? (size_t)Length : avail;
+            if (n > 0 && Buffer && rf->data)
+                memcpy(Buffer, rf->data + off, n);
+            rh->pos = off + n;
+            pthread_mutex_unlock(&s_ram_lock);
+            IoStatusBlock->Information = (ULONG_PTR)n;
+            IoStatusBlock->Status = STATUS_SUCCESS;
+            if (Event) SetEvent(Event);
+            return STATUS_SUCCESS;
+        }
+    }
+
     int fd = w32_handle_fd(FileHandle);
     if (fd < 0) {
         IoStatusBlock->Status = STATUS_INVALID_HANDLE;
@@ -1129,6 +1522,17 @@ NTSTATUS __stdcall xbox_NtReadFile(
     }
     if (xbox_file_read_hook && n > 0)
         xbox_file_read_hook(Buffer, (size_t)n, pos);
+    if (n >= 4 && Buffer) {
+        const uint8_t *b = (const uint8_t *)Buffer;
+        if (b[0] == 'S' && b[1] == 'C' && b[2] == 'H' && b[3] == 'l') {
+            uint64_t off = (pos >= 0) ? (uint64_t)pos : 0ull;
+            if (pos < 0) {
+                off_t cur = lseek(fd, 0, SEEK_CUR);
+                if (cur >= n) off = (uint64_t)(cur - n);
+            }
+            xbox_speech_notify_read(FileHandle, off, Buffer, (uint32_t)n);
+        }
+    }
     IoStatusBlock->Status = STATUS_SUCCESS;
     if (Event) SetEvent(Event);
     return STATUS_SUCCESS;
@@ -1142,6 +1546,47 @@ NTSTATUS __stdcall xbox_NtWriteFile(
     (void)ApcRoutine; (void)ApcContext;
     if (!IoStatusBlock)
         return STATUS_INVALID_PARAMETER;
+
+    {
+        int rslot = ram_handle_slot(FileHandle);
+        if (rslot >= 0) {
+            pthread_mutex_lock(&s_ram_lock);
+            RamSaveHandle *rh = &s_ram_handles[rslot];
+            if (!rh->used || rh->file_idx < 0 || rh->file_idx >= RAM_FILE_MAX) {
+                pthread_mutex_unlock(&s_ram_lock);
+                IoStatusBlock->Status = STATUS_INVALID_HANDLE;
+                return STATUS_INVALID_HANDLE;
+            }
+            RamSaveFile *rf = &s_ram_files[rh->file_idx];
+            size_t off = (ByteOffset && ByteOffset->QuadPart >= 0) ? (size_t)ByteOffset->QuadPart : rh->pos;
+            size_t end = off + (size_t)Length;
+            if (end > RAM_FILE_SIZE_CAP || !ram_ensure_cap_locked(rf, end)) {
+                pthread_mutex_unlock(&s_ram_lock);
+                IoStatusBlock->Status = STATUS_UNSUCCESSFUL;
+                IoStatusBlock->Information = 0;
+                return STATUS_UNSUCCESSFUL;
+            }
+            if (Length > 0 && Buffer)
+                memcpy(rf->data + off, Buffer, Length);
+            if (end > rf->size) rf->size = end;
+            rf->mtime = time(NULL);
+            rh->pos = end;
+            uint32_t wc = ++s_ram_write_count;
+            char log_path[MAX_PATH];
+            int do_log = (wc == 1 || wc == 10 || wc == 50);
+            if (do_log) snprintf(log_path, sizeof(log_path), "%s", rf->path);
+            pthread_mutex_unlock(&s_ram_lock);
+            if (do_log) {
+                fprintf(stderr, "[UNLOCK-RAM] Intercepted save write #%u in RAM: %s (%u bytes)\n",
+                        wc, log_path, (unsigned)Length);
+                fflush(stderr);
+            }
+            IoStatusBlock->Status = STATUS_SUCCESS;
+            IoStatusBlock->Information = (ULONG_PTR)Length;
+            if (Event) SetEvent(Event);
+            return STATUS_SUCCESS;
+        }
+    }
 
     int fd = w32_handle_fd(FileHandle);
     if (fd < 0) {
@@ -1172,6 +1617,19 @@ NTSTATUS __stdcall xbox_NtClose(HANDLE Handle)
 {
     XBOX_TRACE(XBOX_LOG_FILE, "NtClose(handle=%p)", Handle);
     if (Handle && Handle != INVALID_HANDLE_VALUE) {
+        int rslot = ram_handle_slot(Handle);
+        if (rslot >= 0) {
+            pthread_mutex_lock(&s_ram_lock);
+            RamSaveHandle *rh = &s_ram_handles[rslot];
+            if (rh->used) {
+                if (rh->delete_on_close && rh->file_idx >= 0 && rh->file_idx < RAM_FILE_MAX)
+                    s_ram_files[rh->file_idx].deleted = 1;
+                rh->used = 0;
+            }
+            pthread_mutex_unlock(&s_ram_lock);
+            return STATUS_SUCCESS;
+        }
+        xbox_speech_notify_close(Handle);
         xbox_dir_forget(Handle);
         CloseHandle(Handle);
         return STATUS_SUCCESS;
@@ -1185,6 +1643,16 @@ NTSTATUS __stdcall xbox_NtDeleteFile(PXBOX_OBJECT_ATTRIBUTES ObjectAttributes)
     const char* xbox_path = get_xbox_path(ObjectAttributes);
     if (!xbox_path || !xbox_translate_path(xbox_path, host_path, MAX_PATH))
         return STATUS_OBJECT_PATH_NOT_FOUND;
+    if (s_ram_save_enabled && is_save_sandbox_path(host_path)) {
+        pthread_mutex_lock(&s_ram_lock);
+        int fidx = ram_find_file_locked(host_path);
+        if (fidx < 0) fidx = ram_alloc_file_locked(host_path);
+        if (fidx >= 0) s_ram_files[fidx].deleted = 1;
+        pthread_mutex_unlock(&s_ram_lock);
+        fprintf(stderr, "[UNLOCK-RAM] Intercepted save delete in RAM: %s\n", host_path);
+        fflush(stderr);
+        return STATUS_SUCCESS;
+    }
     XBOX_TRACE(XBOX_LOG_FILE, "NtDeleteFile: %s", host_path);
     if (unlink(host_path) == 0) return STATUS_SUCCESS;
     if (rmdir(host_path)  == 0) return STATUS_SUCCESS;
@@ -1198,6 +1666,69 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
     (void)Length;
     if (!IoStatusBlock || !FileInformation)
         return STATUS_INVALID_PARAMETER;
+
+    {
+        int rslot = ram_handle_slot(FileHandle);
+        if (rslot >= 0) {
+            pthread_mutex_lock(&s_ram_lock);
+            RamSaveHandle *rh = &s_ram_handles[rslot];
+            if (!rh->used) {
+                pthread_mutex_unlock(&s_ram_lock);
+                return STATUS_INVALID_HANDLE;
+            }
+            int is_dir = (rh->file_idx < 0);
+            size_t sz = is_dir ? 0 : s_ram_files[rh->file_idx].size;
+            time_t mt = is_dir ? time(NULL) : s_ram_files[rh->file_idx].mtime;
+            size_t pos = rh->pos;
+            pthread_mutex_unlock(&s_ram_lock);
+            switch (FileInformationClass) {
+                case XboxFileBasicInformation: {
+                    PXBOX_FILE_BASIC_INFORMATION info = (PXBOX_FILE_BASIC_INFORMATION)FileInformation;
+                    unix_to_filetime(mt, 0, &info->CreationTime);
+                    unix_to_filetime(mt, 0, &info->LastAccessTime);
+                    unix_to_filetime(mt, 0, &info->LastWriteTime);
+                    info->ChangeTime = info->LastWriteTime;
+                    info->FileAttributes = is_dir ? XBOX_FILE_ATTRIBUTE_DIRECTORY : XBOX_FILE_ATTRIBUTE_NORMAL;
+                    IoStatusBlock->Status = STATUS_SUCCESS;
+                    IoStatusBlock->Information = sizeof(XBOX_FILE_BASIC_INFORMATION);
+                    return STATUS_SUCCESS;
+                }
+                case XboxFileStandardInformation: {
+                    PXBOX_FILE_STANDARD_INFORMATION info = (PXBOX_FILE_STANDARD_INFORMATION)FileInformation;
+                    info->EndOfFile.QuadPart = (LONGLONG)sz;
+                    info->AllocationSize.QuadPart = (LONGLONG)((sz + 4095u) & ~4095u);
+                    info->NumberOfLinks = 1;
+                    info->DeletePending = FALSE;
+                    info->Directory = is_dir ? TRUE : FALSE;
+                    IoStatusBlock->Status = STATUS_SUCCESS;
+                    IoStatusBlock->Information = sizeof(XBOX_FILE_STANDARD_INFORMATION);
+                    return STATUS_SUCCESS;
+                }
+                case XboxFilePositionInformation: {
+                    PXBOX_FILE_POSITION_INFORMATION info = (PXBOX_FILE_POSITION_INFORMATION)FileInformation;
+                    info->CurrentByteOffset.QuadPart = (LONGLONG)pos;
+                    IoStatusBlock->Status = STATUS_SUCCESS;
+                    IoStatusBlock->Information = sizeof(XBOX_FILE_POSITION_INFORMATION);
+                    return STATUS_SUCCESS;
+                }
+                case XboxFileNetworkOpenInformation: {
+                    PXBOX_FILE_NETWORK_OPEN_INFORMATION info = (PXBOX_FILE_NETWORK_OPEN_INFORMATION)FileInformation;
+                    unix_to_filetime(mt, 0, &info->CreationTime);
+                    unix_to_filetime(mt, 0, &info->LastAccessTime);
+                    unix_to_filetime(mt, 0, &info->LastWriteTime);
+                    info->ChangeTime = info->LastWriteTime;
+                    info->EndOfFile.QuadPart = (LONGLONG)sz;
+                    info->AllocationSize.QuadPart = (LONGLONG)((sz + 4095u) & ~4095u);
+                    info->FileAttributes = is_dir ? XBOX_FILE_ATTRIBUTE_DIRECTORY : XBOX_FILE_ATTRIBUTE_NORMAL;
+                    IoStatusBlock->Status = STATUS_SUCCESS;
+                    IoStatusBlock->Information = sizeof(XBOX_FILE_NETWORK_OPEN_INFORMATION);
+                    return STATUS_SUCCESS;
+                }
+                default:
+                    return STATUS_NOT_IMPLEMENTED;
+            }
+        }
+    }
 
     int fd = w32_handle_fd(FileHandle);
     if (fd < 0 && fd != XBOX_DIR_FD)
@@ -1268,6 +1799,53 @@ NTSTATUS __stdcall xbox_NtSetInformationFile(
     (void)Length;
     if (!IoStatusBlock || !FileInformation)
         return STATUS_INVALID_PARAMETER;
+
+    {
+        int rslot = ram_handle_slot(FileHandle);
+        if (rslot >= 0) {
+            pthread_mutex_lock(&s_ram_lock);
+            RamSaveHandle *rh = &s_ram_handles[rslot];
+            if (!rh->used) {
+                pthread_mutex_unlock(&s_ram_lock);
+                return STATUS_INVALID_HANDLE;
+            }
+            NTSTATUS st = STATUS_SUCCESS;
+            switch (FileInformationClass) {
+                case XboxFilePositionInformation: {
+                    PXBOX_FILE_POSITION_INFORMATION info = (PXBOX_FILE_POSITION_INFORMATION)FileInformation;
+                    if (info->CurrentByteOffset.QuadPart < 0) st = STATUS_UNSUCCESSFUL;
+                    else rh->pos = (size_t)info->CurrentByteOffset.QuadPart;
+                    break;
+                }
+                case XboxFileEndOfFileInformation: {
+                    PXBOX_FILE_END_OF_FILE_INFORMATION info = (PXBOX_FILE_END_OF_FILE_INFORMATION)FileInformation;
+                    if (rh->file_idx >= 0 && info->EndOfFile.QuadPart >= 0) {
+                        size_t nsz = (size_t)info->EndOfFile.QuadPart;
+                        if (nsz > RAM_FILE_SIZE_CAP || !ram_ensure_cap_locked(&s_ram_files[rh->file_idx], nsz))
+                            st = STATUS_UNSUCCESSFUL;
+                        else {
+                            s_ram_files[rh->file_idx].size = nsz;
+                            s_ram_files[rh->file_idx].mtime = time(NULL);
+                        }
+                    }
+                    break;
+                }
+                case XboxFileDispositionInformation: {
+                    PXBOX_FILE_DISPOSITION_INFORMATION info = (PXBOX_FILE_DISPOSITION_INFORMATION)FileInformation;
+                    if (info->DeleteFile) rh->delete_on_close = 1;
+                    break;
+                }
+                case XboxFileBasicInformation:
+                    break;
+                default:
+                    st = STATUS_NOT_IMPLEMENTED;
+                    break;
+            }
+            pthread_mutex_unlock(&s_ram_lock);
+            IoStatusBlock->Status = st;
+            return st;
+        }
+    }
 
     int fd = w32_handle_fd(FileHandle);
     if (fd < 0)
@@ -1361,6 +1939,13 @@ NTSTATUS __stdcall xbox_NtQueryVolumeInformationFile(
 
 NTSTATUS __stdcall xbox_NtFlushBuffersFile(HANDLE FileHandle, PXBOX_IO_STATUS_BLOCK IoStatusBlock)
 {
+    if (ram_handle_slot(FileHandle) >= 0) {
+        if (IoStatusBlock) {
+            IoStatusBlock->Status = STATUS_SUCCESS;
+            IoStatusBlock->Information = 0;
+        }
+        return STATUS_SUCCESS;
+    }
     int fd = w32_handle_fd(FileHandle);
     if (fd >= 0) fsync(fd);
     if (IoStatusBlock) {
@@ -1382,6 +1967,28 @@ NTSTATUS __stdcall xbox_NtQueryFullAttributesFile(
     const char* xbox_path = get_xbox_path(ObjectAttributes);
     if (!xbox_path || !xbox_translate_path(xbox_path, host_path, MAX_PATH))
         return STATUS_OBJECT_PATH_NOT_FOUND;
+    if (s_ram_save_enabled && is_save_sandbox_path(host_path)) {
+        pthread_mutex_lock(&s_ram_lock);
+        int fidx = ram_find_file_locked(host_path);
+        if (fidx >= 0) {
+            if (s_ram_files[fidx].deleted) {
+                pthread_mutex_unlock(&s_ram_lock);
+                return STATUS_OBJECT_NAME_NOT_FOUND;
+            }
+            size_t sz = s_ram_files[fidx].size;
+            time_t mt = s_ram_files[fidx].mtime;
+            pthread_mutex_unlock(&s_ram_lock);
+            unix_to_filetime(mt, 0, &FileInformation->CreationTime);
+            unix_to_filetime(mt, 0, &FileInformation->LastAccessTime);
+            unix_to_filetime(mt, 0, &FileInformation->LastWriteTime);
+            FileInformation->ChangeTime = FileInformation->LastWriteTime;
+            FileInformation->EndOfFile.QuadPart = (LONGLONG)sz;
+            FileInformation->AllocationSize.QuadPart = (LONGLONG)((sz + 4095u) & ~4095u);
+            FileInformation->FileAttributes = XBOX_FILE_ATTRIBUTE_NORMAL;
+            return STATUS_SUCCESS;
+        }
+        pthread_mutex_unlock(&s_ram_lock);
+    }
     if (xbox_path_is_known_missing(host_path))
         return STATUS_OBJECT_NAME_NOT_FOUND;
     if (stat(host_path, &st) != 0)
@@ -1467,9 +2074,10 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
     if (RestartScan || ctx->dir == NULL) {
         if (ctx->dir) { closedir(ctx->dir); ctx->dir = NULL; }
         const char* dpath = w32_handle_path(FileHandle);
-        if (!dpath) { LeaveCriticalSection(&s_dir_cs); return STATUS_UNSUCCESSFUL; }
+        if (!dpath) { ctx->handle = NULL; LeaveCriticalSection(&s_dir_cs); return STATUS_UNSUCCESSFUL; }
         ctx->dir = opendir(dpath);
         if (!ctx->dir) {
+            ctx->handle = NULL;
             LeaveCriticalSection(&s_dir_cs);
             IoStatusBlock->Status = STATUS_NO_MORE_FILES;
             return STATUS_NO_MORE_FILES;

@@ -15,6 +15,7 @@
  *     profiling on retail Switch clocks.
  */
 #include "nv2a_dk.h"
+#include <pthread.h>
 #include "nv2a_dk_uam.h"
 #include "nv2a_hdtex.h"
 #include "nv2a_backend.h"
@@ -179,9 +180,17 @@ typedef struct {
 /* ── Global Deko3D State ──────────────────────────────────────────── */
 static int         s_ready = 0;
 static int         s_failed = 0;
+static volatile int s_dk_idle_for_restart = 0;
+
+int nv2a_dk_is_idle_for_restart(void)
+{
+    return s_dk_idle_for_restart;
+}
+
 static DkDevice    s_dev;
 static DkQueue     s_queue;
 static DkSwapchain s_swapchain;
+static DkMemBlock  s_fb_blk = NULL;
 static DkImage     s_fb_imgs[DK_NUM_FB];
 static DkImageView s_fb_views[DK_NUM_FB];
 
@@ -270,6 +279,86 @@ static float       s_ovl_ms = 0.0f;
 static int         s_ovl_dirty = 1;
 static char        s_ovl_text[32] = "0.0 FPS";
 static PadState    s_ovl_pad;
+
+/* ── Voice Subtitle Overlay (UTF-8, drawn only when active) ───────── */
+#define SUB_W 480
+#define SUB_H 36
+__attribute__((weak)) int pc_speech_subs_current(char *out, size_t cap) { (void)out; (void)cap; return 0; }
+static DkImage     s_sub_img;
+static DkImageView s_sub_view;
+static uint32_t    s_sub_off = UINT32_MAX;
+static uint32_t    s_sub_desc = 0;
+static uint32_t    s_sub_pixels[SUB_W * SUB_H];
+static char        s_sub_last[256];
+static int         s_sub_ready = 0;
+
+/* ── Switch Mod Menu Overlay (960x540 RGBA8, on-demand raster) ────── */
+#define MENU_W 960
+#define MENU_H 540
+#define MENU_STAGE_SZ (2112u * 1024u) /* aligned >= 960*540*4 (2,073,600 bytes) */
+__attribute__((weak)) int defjam_mod_menu_is_open(void) { return 0; }
+__attribute__((weak)) int defjam_mod_menu_restart_requested(void) { return 0; }
+__attribute__((weak)) void defjam_mod_menu_update(uint64_t buttons, int32_t lx, int32_t ly)
+{ (void)buttons; (void)lx; (void)ly; }
+__attribute__((weak)) const uint32_t *defjam_mod_menu_render_if_dirty(void) { return NULL; }
+static DkImage     s_menu_img;
+static DkImageView s_menu_view;
+static uint32_t    s_menu_off = UINT32_MAX;
+static uint32_t    s_menu_desc = 0;
+static DkMemBlock  s_menu_stage_blk = NULL;
+static void       *s_menu_stage_cpu = NULL;
+static DkGpuAddr   s_menu_stage_gpu = 0;
+static int         s_menu_ready = 0;
+static volatile int s_samplers_dirty = 0;
+
+/* Live runtime getters/setters for Mod Menu */
+int   nv2a_dk_get_fps_overlay(void) { return s_ovl_enabled; }
+void  nv2a_dk_set_fps_overlay(int on) { s_ovl_enabled = on ? 1 : 0; s_ovl_dirty = 1; }
+int   nv2a_dk_get_af(void) { return (int)(s_af + 0.5f); }
+void  nv2a_dk_set_af(int af) {
+    if (af < 1) af = 1;
+    if (af > 16) af = 16;
+    s_af = (float)af;
+    s_samplers_dirty = 1;
+}
+float nv2a_dk_get_lod_bias(void) { return s_lod_bias; }
+void  nv2a_dk_set_lod_bias(float bias) {
+    if (bias < -1.0f) bias = -1.0f;
+    if (bias > 1.0f) bias = 1.0f;
+    s_lod_bias = bias;
+    s_samplers_dirty = 1;
+}
+float nv2a_dk_get_rcas(void) { return s_rcas_strength; }
+void  nv2a_dk_set_rcas(float strength) {
+    if (strength < 0.0f) strength = 0.0f;
+    if (strength > 1.0f) strength = 1.0f;
+    s_rcas_strength = strength;
+    s_rcas_con = exp2f(-(1.0f - s_rcas_strength) * 2.0f);
+}
+int   nv2a_dk_get_fxaa(void) { return s_fxaa_enabled; }
+void  nv2a_dk_set_fxaa(int on) { s_fxaa_enabled = on ? 1 : 0; }
+int   nv2a_dk_get_rt_height(void) { return (int)s_rt_target_h; }
+
+/* ── HD Story Portraits (v1.3.3 #370: 3x snapshot -> 384x384 / 96x96) */
+#define PORT_SCALE 3u
+__attribute__((weak)) int defjam_portrait_lookup(uint32_t edge, const uint8_t *indices,
+                                                 const uint8_t *palette, uint8_t *out_rgba)
+{ (void)edge; (void)indices; (void)palette; (void)out_rgba; return 0; }
+static int      s_port_active = 0;
+static int      s_port_drawn = 0;
+static int      s_port_swizzled = 0;
+static uint32_t s_port_target = 0;
+static uint32_t s_port_edge = 0;
+static uint32_t s_port_gen = 1;
+static uint8_t *s_port_hd_bgra = NULL;
+static uint32_t s_port_hd_edge = 0;
+static int      s_port_hd_ready = 0;
+static DkImage     s_port_color_img, s_port_depth_img;
+static DkImageView s_port_color_view, s_port_depth_view;
+static uint32_t    s_port_rt_edge = 0;
+static uint32_t    s_port_c_off = UINT32_MAX, s_port_d_off = UINT32_MAX;
+static int         s_port_rt_ready = 0;
+static int         s_port_rt_bound = 0;
 
 /* ── Native Hor+ Widescreen 2D Placement (owned by nv2a_pb_exec.c) ── */
 extern float nv2a_ws_get_k(void);
@@ -1106,6 +1195,12 @@ static void ovl_poll_toggle(void)
 {
     padUpdate(&s_ovl_pad);
     u64 down = padGetButtons(&s_ovl_pad);
+    HidAnalogStickState ls = padGetStickPos(&s_ovl_pad, 0);
+    defjam_mod_menu_update(down, ls.x, ls.y);
+    if (defjam_mod_menu_is_open()) {
+        s_ovl_combo_prev = 0;
+        return;
+    }
     const u64 combo = HidNpadButton_L | HidNpadButton_R | HidNpadButton_Down;
     int active = ((down & combo) == combo);
     if (active && !s_ovl_combo_prev) {
@@ -1114,6 +1209,143 @@ static void ovl_poll_toggle(void)
         fprintf(stderr, "[nv2a_dk] FPS overlay %s\n", s_ovl_enabled ? "ON" : "OFF");
     }
     s_ovl_combo_prev = active;
+}
+
+/* Extended 5x7 font for voice subtitles (ASCII + Spanish/Portuguese Latin-1) */
+static const uint8_t *sub_glyph(uint32_t cp)
+{
+    /* Lowercase -> uppercase + accent base mapping for crisp 5x7 legibility */
+    static const uint8_t g_excl[7]  = {0x04,0x04,0x04,0x04,0x04,0x00,0x04};
+    static const uint8_t g_quot[7]  = {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00};
+    static const uint8_t g_apos[7]  = {0x04,0x04,0x00,0x00,0x00,0x00,0x00};
+    static const uint8_t g_comma[7] = {0x00,0x00,0x00,0x00,0x0C,0x04,0x08};
+    static const uint8_t g_ques[7]  = {0x0E,0x11,0x01,0x02,0x04,0x00,0x04};
+    static const uint8_t g_iexcl[7] = {0x04,0x00,0x04,0x04,0x04,0x04,0x04};
+    static const uint8_t g_iques[7] = {0x04,0x00,0x04,0x08,0x10,0x11,0x0E};
+    static const uint8_t g_lpar[7]  = {0x02,0x04,0x08,0x08,0x08,0x04,0x02};
+    static const uint8_t g_rpar[7]  = {0x08,0x04,0x02,0x02,0x02,0x04,0x08};
+    static const uint8_t g_amp[7]   = {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D};
+    static const uint8_t g_ntilde[7]= {0x0D,0x12,0x11,0x19,0x15,0x13,0x11};
+    static const uint8_t g_semi[7]  = {0x00,0x0C,0x0C,0x00,0x0C,0x04,0x08};
+    static const uint8_t g_plus[7]  = {0x00,0x04,0x04,0x1F,0x04,0x04,0x00};
+    static const uint8_t g_eq[7]    = {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00};
+    static const uint8_t g_ast[7]   = {0x00,0x04,0x15,0x0E,0x15,0x04,0x00};
+    static const uint8_t g_hash[7]  = {0x0A,0x0A,0x1F,0x0A,0x1F,0x0A,0x0A};
+    static const uint8_t g_doll[7]  = {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04};
+    if (cp >= 'a' && cp <= 'z') cp -= 32u;
+    switch (cp) {
+    case '!': return g_excl;  case '"': return g_quot;  case '\'': case 0x2019: case 0x2018: return g_apos;
+    case ',': return g_comma; case '?': return g_ques;  case 0x00A1: return g_iexcl;
+    case 0x00BF: return g_iques; case '(': return g_lpar; case ')': return g_rpar;
+    case '&': return g_amp;   case ';': return g_semi;  case '+': return g_plus;
+    case '=': return g_eq;    case '*': return g_ast;   case '#': return g_hash;
+    case '$': return g_doll;
+    case 0x00D1: case 0x00F1: return g_ntilde; /* Ñ ñ */
+    case 0x00C0: case 0x00C1: case 0x00C2: case 0x00C3: case 0x00C4:
+    case 0x00E0: case 0x00E1: case 0x00E2: case 0x00E3: case 0x00E4: return ovl_glyph('A');
+    case 0x00C7: case 0x00E7: return ovl_glyph('C');
+    case 0x00C8: case 0x00C9: case 0x00CA: case 0x00CB:
+    case 0x00E8: case 0x00E9: case 0x00EA: case 0x00EB: return ovl_glyph('E');
+    case 0x00CC: case 0x00CD: case 0x00CE: case 0x00CF:
+    case 0x00EC: case 0x00ED: case 0x00EE: case 0x00EF: return ovl_glyph('I');
+    case 0x00D2: case 0x00D3: case 0x00D4: case 0x00D5: case 0x00D6:
+    case 0x00F2: case 0x00F3: case 0x00F4: case 0x00F5: case 0x00F6: return ovl_glyph('O');
+    case 0x00D9: case 0x00DA: case 0x00DB: case 0x00DC:
+    case 0x00F9: case 0x00FA: case 0x00FB: case 0x00FC: return ovl_glyph('U');
+    case 0x2013: case 0x2014: return ovl_glyph('-');
+    case 0x2026: return ovl_glyph('.');
+    default: return (cp < 0x80u) ? ovl_glyph((char)cp) : ovl_glyph(' ');
+    }
+}
+
+static uint32_t utf8_decode_all(const char *s, uint32_t *out, uint32_t max)
+{
+    uint32_t n = 0;
+    const uint8_t *p = (const uint8_t *)s;
+    while (*p && n < max) {
+        uint32_t cp = *p++;
+        if (cp >= 0xF0u && p[0] && p[1] && p[2]) {
+            cp = ((cp & 0x07u) << 18) | ((p[0] & 0x3Fu) << 12) | ((p[1] & 0x3Fu) << 6) | (p[2] & 0x3Fu);
+            p += 3;
+        } else if (cp >= 0xE0u && p[0] && p[1]) {
+            cp = ((cp & 0x0Fu) << 12) | ((p[0] & 0x3Fu) << 6) | (p[1] & 0x3Fu);
+            p += 2;
+        } else if (cp >= 0xC0u && p[0]) {
+            cp = ((cp & 0x1Fu) << 6) | (p[0] & 0x3Fu);
+            p += 1;
+        }
+        if (cp == '\r' || cp == '\n') cp = ' ';
+        out[n++] = cp;
+    }
+    return n;
+}
+
+static void sub_rasterize(const char *txt)
+{
+    memset(s_sub_pixels, 0, sizeof s_sub_pixels);
+    uint32_t cps[256];
+    uint32_t len = utf8_decode_all(txt, cps, 256);
+    if (!len) return;
+
+    const uint32_t max_chars = (SUB_W - 24u) / 6u; /* ~76 chars per line */
+    uint32_t line_start[2] = { 0, 0 }, line_len[2] = { 0, 0 };
+    uint32_t nlines = 1;
+    if (len <= max_chars) {
+        line_len[0] = len;
+    } else {
+        uint32_t split = max_chars;
+        for (uint32_t i = max_chars; i > max_chars / 3u; i--) {
+            if (cps[i] == ' ') { split = i; break; }
+        }
+        line_len[0] = split;
+        uint32_t s2 = split;
+        while (s2 < len && cps[s2] == ' ') s2++;
+        line_start[1] = s2;
+        line_len[1] = (len - s2 > max_chars) ? max_chars : (len - s2);
+        if (line_len[1] > 0) nlines = 2;
+    }
+
+    uint32_t widest = line_len[0] > line_len[1] ? line_len[0] : line_len[1];
+    uint32_t box_w = widest * 6u + 16u;
+    if (box_w > SUB_W) box_w = SUB_W;
+    uint32_t box_h = (nlines == 2) ? 26u : 15u;
+    uint32_t bx0 = (SUB_W - box_w) / 2u;
+    uint32_t by0 = (SUB_H - box_h) / 2u;
+    const uint32_t bg = 0xC4000000u; /* semi-transparent black pill */
+    for (uint32_t y = by0; y < by0 + box_h && y < SUB_H; y++)
+        for (uint32_t x = bx0; x < bx0 + box_w && x < SUB_W; x++)
+            s_sub_pixels[y * SUB_W + x] = bg;
+
+    const uint32_t fg = 0xFFF2F6FFu;     /* warm white (ABGR) */
+    const uint32_t shadow = 0xFF000000u;
+    for (uint32_t l = 0; l < nlines; l++) {
+        uint32_t lw = line_len[l] * 6u;
+        int x = (int)((SUB_W - lw) / 2u);
+        int y0 = (int)(by0 + 4u + l * 10u);
+        for (uint32_t i = 0; i < line_len[l]; i++, x += 6) {
+            const uint8_t *g = sub_glyph(cps[line_start[l] + i]);
+            for (int r = 0; r < 7; r++) {
+                uint8_t bits = g[r];
+                for (int c = 0; c < 5; c++) {
+                    if (bits & (0x10u >> c)) {
+                        int px = x + c, py = y0 + r;
+                        if (px + 1 < SUB_W && py + 1 < SUB_H)
+                            s_sub_pixels[(py + 1) * SUB_W + (px + 1)] = shadow;
+                    }
+                }
+            }
+            for (int r = 0; r < 7; r++) {
+                uint8_t bits = g[r];
+                for (int c = 0; c < 5; c++) {
+                    if (bits & (0x10u >> c)) {
+                        int px = x + c, py = y0 + r;
+                        if (px >= 0 && py >= 0 && px < SUB_W && py < SUB_H)
+                            s_sub_pixels[py * SUB_W + px] = fg;
+                    }
+                }
+            }
+        }
+    }
 }
 
 /* ── Texture Pool Helper ──────────────────────────────────────────── */
@@ -1128,17 +1360,27 @@ static uint32_t img_alloc(uint32_t size, uint32_t align)
         memset(s_tex_cache, 0, sizeof s_tex_cache);
         tex_ht_reset();
         memset(s_wide_cache, 0, sizeof s_wide_cache);
-        s_next_tex_desc = (s_prog_ready && s_prog_desc) ? (s_prog_desc + 1u) :
+        s_next_tex_desc = (s_sub_ready && s_sub_desc) ? (s_sub_desc + 1u) :
+                          (s_prog_ready && s_prog_desc) ? (s_prog_desc + 1u) :
                           (s_ovl_ready && s_ovl_desc) ? (s_ovl_desc + 1u) : 1u;
-        /* Keep render targets, FPS overlay and progress surface intact by rewinding right after them */
+        /* Keep render targets, FPS overlay, subtitle and progress surfaces intact */
         uint32_t rt_end = s_white_off + 4096u;
         if (s_ovl_ready && s_ovl_off != UINT32_MAX) {
             uint32_t ovl_end = s_ovl_off + align_up(OVL_W * OVL_H * 4u, 4096u);
             if (ovl_end > rt_end) rt_end = ovl_end;
         }
+        if (s_sub_ready && s_sub_off != UINT32_MAX) {
+            uint32_t sub_end = s_sub_off + align_up(SUB_W * SUB_H * 4u, 4096u);
+            if (sub_end > rt_end) rt_end = sub_end;
+        }
         if (s_prog_ready && s_prog_off != UINT32_MAX) {
             uint32_t prog_end = s_prog_off + align_up(PROG_W * PROG_H * 4u, 4096u);
             if (prog_end > rt_end) rt_end = prog_end;
+        }
+        if (s_port_rt_ready && s_port_d_off != UINT32_MAX) {
+            DkImageLayout const *pl = dkImageGetLayout(&s_port_depth_img);
+            uint32_t pend = s_port_d_off + (uint32_t)dkImageLayoutGetSize(pl);
+            if (pend > rt_end) rt_end = pend;
         }
         for (int i = 0; i < DK_MAX_RT; i++) {
             if (s_rts[i].used) {
@@ -1379,6 +1621,9 @@ static void prog_fill_pill(int x0, int y0, int x1, int y1, uint32_t col_abgr)
     }
 }
 
+static const char *s_prog_label = "PREPARING GRAPHICS";
+static const char *s_prog_note  = NULL;
+
 static void dk_draw_shader_progress_ex(float progress, float opacity, int finishing)
 {
     if (!s_prog_ready || !s_swapchain || !s_queue) return;
@@ -1399,7 +1644,7 @@ static void dk_draw_shader_progress_ex(float progress, float opacity, int finish
         const int text_y = 14;
 
         /* Left label: matches recharged_nx "Preparing graphics" at 88% white */
-        prog_draw_text(bx0, text_y, 2, "PREPARING GRAPHICS", prog_white(0.88f * alpha));
+        prog_draw_text(bx0, text_y, 2, s_prog_label ? s_prog_label : "PREPARING GRAPHICS", prog_white(0.88f * alpha));
 
         /* Right percentage: matches recharged_nx at 45% white, caps at 99% until finishing */
         int pct = finishing ? (int)(progress * 100.0f + 0.5f) : (int)(progress * 100.0f);
@@ -1418,6 +1663,14 @@ static void dk_draw_shader_progress_ex(float progress, float opacity, int finish
         int fill_w = (int)((float)bar_w * progress + 0.5f);
         if (fill_w > 0)
             prog_fill_pill(bx0, by0, bx0 + fill_w, by1, prog_white(0.92f * alpha));
+
+        /* Optional note under the bar (scale=1, 6 px/char, 40% white) */
+        if (s_prog_note && *s_prog_note) {
+            int nlen = (int)strlen(s_prog_note) * 6;
+            int nx = (PROG_W - nlen) / 2;
+            if (nx < 8) nx = 8;
+            prog_draw_text(nx, by1 + 8, 1, s_prog_note, prog_white(0.45f * alpha));
+        }
     }
 
     DkCmdBuf cb = s_cmdbuf[s_cur_slot];
@@ -1894,7 +2147,6 @@ static int dk_init(void)
     dkMemBlockMakerDefaults(&mm, s_dev, align_up(fb_sz * DK_NUM_FB, DK_MEMBLOCK_ALIGNMENT));
     mm.flags = DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image;
     mm.storage = NULL;
-    static DkMemBlock s_fb_blk = NULL;
     s_fb_blk = dkMemBlockCreate(&mm);
     DkImage const *fb_ptrs[DK_NUM_FB];
     for (int i = 0; i < DK_NUM_FB; i++) {
@@ -1999,6 +2251,51 @@ static int dk_init(void)
             s_ovl_t0 = armGetSystemTick();
             s_ovl_enabled = (getenv("RECOMP_FPS_OVERLAY") && *getenv("RECOMP_FPS_OVERLAY") == '1');
             s_ovl_ready = 1;
+        }
+    }
+
+    /* Voice subtitle overlay image (480x36 RGBA8) */
+    {
+        DkImageLayoutMaker slm;
+        dkImageLayoutMakerDefaults(&slm, s_dev);
+        slm.format = DkImageFormat_RGBA8_Unorm;
+        slm.dimensions[0] = SUB_W; slm.dimensions[1] = SUB_H;
+        DkImageLayout sl;
+        dkImageLayoutInitialize(&sl, &slm);
+        s_sub_off = img_alloc((uint32_t)dkImageLayoutGetSize(&sl), (uint32_t)dkImageLayoutGetAlignment(&sl));
+        if (s_sub_off != UINT32_MAX) {
+            dkImageInitialize(&s_sub_img, &sl, s_img_blk, s_sub_off);
+            dkImageViewDefaults(&s_sub_view, &s_sub_img);
+            s_sub_desc = s_next_tex_desc < DK_MAX_TEX_DESC ? s_next_tex_desc++ : 0;
+            dkImageDescriptorInitialize(&s_tex_descs[s_sub_desc], &s_sub_view, false, false);
+            s_sub_ready = 1;
+        }
+    }
+
+    /* Switch Mod Menu overlay image (960x540 RGBA8) + dedicated staging buffer */
+    {
+        DkImageLayoutMaker mlm;
+        dkImageLayoutMakerDefaults(&mlm, s_dev);
+        mlm.format = DkImageFormat_RGBA8_Unorm;
+        mlm.dimensions[0] = MENU_W; mlm.dimensions[1] = MENU_H;
+        DkImageLayout ml;
+        dkImageLayoutInitialize(&ml, &mlm);
+        s_menu_off = img_alloc((uint32_t)dkImageLayoutGetSize(&ml), (uint32_t)dkImageLayoutGetAlignment(&ml));
+        s_menu_stage_cpu = memalign(DK_MEMBLOCK_ALIGNMENT, MENU_STAGE_SZ);
+        if (s_menu_off != UINT32_MAX && s_menu_stage_cpu) {
+            DkMemBlockMaker smm;
+            dkMemBlockMakerDefaults(&smm, s_dev, MENU_STAGE_SZ);
+            smm.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
+            smm.storage = s_menu_stage_cpu;
+            s_menu_stage_blk = dkMemBlockCreate(&smm);
+            if (s_menu_stage_blk) {
+                s_menu_stage_gpu = dkMemBlockGetGpuAddr(s_menu_stage_blk);
+                dkImageInitialize(&s_menu_img, &ml, s_img_blk, s_menu_off);
+                dkImageViewDefaults(&s_menu_view, &s_menu_img);
+                s_menu_desc = s_next_tex_desc < DK_MAX_TEX_DESC ? s_next_tex_desc++ : 0;
+                dkImageDescriptorInitialize(&s_tex_descs[s_menu_desc], &s_menu_view, false, false);
+                s_menu_ready = 1;
+            }
         }
     }
     {
@@ -2294,8 +2591,37 @@ static uint32_t tex_get(uint32_t va, uint32_t pal_va, uint32_t pal_reg,
     const Nv2aHdWideInfo *wide_info = NULL;
     int is_hd = 0;
 
+    /* Check HD Story portrait cache (384x384 / 96x96) for paletted portraits. */
+    if (color == 0x0B && pal_va && (w == 128u || w == 32u) && w == h && (pal_reg & ~0x3Fu)) {
+        uint32_t pal_entries = 256u >> ((pal_reg >> 2) & 3);
+        if (pal_entries == 256u) {
+            uint32_t hw = w * PORT_SCALE;
+            uint8_t *pbuf = (uint8_t *)malloc((size_t)hw * hw * 4u);
+            if (pbuf) {
+                uint8_t lin_idx[128u * 128u];
+                swizzle_tables(w, h);
+                const uint8_t *src_idx = mem + va;
+                for (uint32_t y = 0; y < h; y++) {
+                    uint32_t r = s_swz_row[y];
+                    for (uint32_t x = 0; x < w; x++)
+                        lin_idx[y * w + x] = src_idx[s_swz_col[x] | r];
+                }
+                if (defjam_portrait_lookup(w, lin_idx, mem + pal_va, pbuf)) {
+                    is_hd = 1;
+                    up_w = hw; up_h = hw; up_mips = 1;
+                    dkfmt = DkImageFormat_RGBA8_Unorm;
+                    tmp_buf = pbuf;
+                    up_ptr = pbuf;
+                    up_sz = hw * hw * 4u;
+                } else {
+                    free(pbuf);
+                }
+            }
+        }
+    }
+
     /* Check XRTEX01 HD texture override & [wide] metadata first! */
-    if (nv2a_hdtex_enabled()) {
+    if (!is_hd && nv2a_hdtex_enabled()) {
         uint8_t sha[32];
         uint32_t pal_entries = (color == 0x0B) ? (256u >> ((pal_reg >> 2) & 3)) : 0;
         const uint8_t *pal_ptr = (color == 0x0B && pal_va) ? (mem + pal_va) : NULL;
@@ -2734,16 +3060,243 @@ static int tex_size_from_format(uint32_t color)
     }
 }
 
+/* ── HD Story Portrait Snapshot (3x RT + Readback + Downsample) ───── */
+static int portrait_rt_ensure(uint32_t hd_edge)
+{
+    if (s_port_rt_ready && s_port_rt_edge == hd_edge)
+        return 1;
+    if (!dk_init()) return 0;
+    DkImageLayoutMaker ilm;
+    dkImageLayoutMakerDefaults(&ilm, s_dev);
+    ilm.flags = DkImageFlags_UsageRender | DkImageFlags_HwCompression;
+    ilm.format = DkImageFormat_RGBA8_Unorm;
+    ilm.dimensions[0] = hd_edge; ilm.dimensions[1] = hd_edge;
+    DkImageLayout cl;
+    dkImageLayoutInitialize(&cl, &ilm);
+    uint32_t c_off = img_alloc((uint32_t)dkImageLayoutGetSize(&cl), (uint32_t)dkImageLayoutGetAlignment(&cl));
+
+    dkImageLayoutMakerDefaults(&ilm, s_dev);
+    ilm.flags = DkImageFlags_UsageRender | DkImageFlags_HwCompression;
+    ilm.format = DkImageFormat_Z24S8;
+    ilm.dimensions[0] = hd_edge; ilm.dimensions[1] = hd_edge;
+    DkImageLayout dl;
+    dkImageLayoutInitialize(&dl, &ilm);
+    uint32_t d_off = img_alloc((uint32_t)dkImageLayoutGetSize(&dl), (uint32_t)dkImageLayoutGetAlignment(&dl));
+    if (c_off == UINT32_MAX || d_off == UINT32_MAX) {
+        fprintf(stderr, "[PORTRAITS] rt_ensure(%u) FAILED: c_off=0x%X d_off=0x%X\n", hd_edge, c_off, d_off);
+        return 0;
+    }
+
+    s_port_c_off = c_off; s_port_d_off = d_off;
+    s_port_rt_edge = hd_edge;
+    dkImageInitialize(&s_port_color_img, &cl, s_img_blk, c_off);
+    dkImageInitialize(&s_port_depth_img, &dl, s_img_blk, d_off);
+    dkImageViewDefaults(&s_port_color_view, &s_port_color_img);
+    dkImageViewDefaults(&s_port_depth_view, &s_port_depth_img);
+    s_port_rt_ready = 1;
+    s_port_rt_bound = 0;
+    return 1;
+}
+
+static void portrait_bind_rt(void)
+{
+    if (s_port_rt_bound) return;
+    const DkImageView *cv = &s_port_color_view;
+    dkCmdBufBindRenderTargets(s_cmdbuf[s_cur_slot], &cv, 1, &s_port_depth_view);
+    DkViewport vp = { 0.0f, 0.0f, (float)s_port_rt_edge, (float)s_port_rt_edge, 0.0f, 1.0f };
+    dkCmdBufSetViewports(s_cmdbuf[s_cur_slot], 0, &vp, 1);
+    DkScissor sc = { 0, 0, s_port_rt_edge, s_port_rt_edge };
+    dkCmdBufSetScissors(s_cmdbuf[s_cur_slot], 0, &sc, 1);
+    s_port_rt_bound = 1;
+    s_cur_rt = -1;
+}
+
+void nv2a_portrait_begin(uint32_t target_phys, uint32_t edge, int swizzled)
+{
+    if (edge != 32u && edge != 128u) return;
+    s_port_active = 1;
+    s_port_drawn = 0;
+    s_port_target = target_phys;
+    s_port_edge = edge;
+    s_port_swizzled = swizzled;
+    s_port_rt_bound = 0;
+}
+
+void nv2a_portrait_flush(void)
+{
+    if (!s_port_active || !s_port_drawn || !s_port_rt_ready)
+        return;
+    uint32_t edge = s_port_edge;
+    uint32_t hd_edge = edge * PORT_SCALE;
+    uint32_t hd_bytes = hd_edge * hd_edge * 4u;
+
+    /* Create temporary CPU-visible readback buffer */
+    DkMemBlockMaker mm;
+    dkMemBlockMakerDefaults(&mm, s_dev, align_up(hd_bytes, DK_MEMBLOCK_ALIGNMENT));
+    mm.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
+    DkMemBlock rb_blk = dkMemBlockCreate(&mm);
+    if (!rb_blk) {
+        s_port_active = 0;
+        s_port_drawn = 0;
+        return;
+    }
+
+    begin_cmd_if_needed();
+    DkCmdBuf cb = s_cmdbuf[s_cur_slot];
+    dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image);
+    DkCopyBuf dst = { dkMemBlockGetGpuAddr(rb_blk), 0, 0 };
+    DkImageRect src = { 0, 0, 0, hd_edge, hd_edge, 1 };
+    dkCmdBufCopyImageToBuffer(cb, &s_port_color_view, &src, &dst, 0);
+    DkCmdList cl = dkCmdBufFinishList(cb);
+    dkQueueSubmitCommands(s_queue, cl);
+    dkQueueWaitIdle(s_queue);
+    dkCmdBufClear(cb);
+    s_cmd_open = 0;
+    s_port_rt_bound = 0;
+    s_cur_rt = -1;
+
+    const uint32_t *rgba = (const uint32_t *)dkMemBlockGetCpuAddr(rb_blk);
+    free(s_port_hd_bgra);
+    s_port_hd_bgra = (uint8_t *)malloc(hd_bytes);
+    if (s_port_hd_bgra && rgba) {
+        uint32_t *dst_bgra = (uint32_t *)s_port_hd_bgra;
+        /* Flip vertically: Deko3D readback rows are inverted relative to Xbox portrait RAM. */
+        for (uint32_t y = 0; y < hd_edge; y++) {
+            const uint32_t *src_row = rgba + (size_t)(hd_edge - 1u - y) * hd_edge;
+            uint32_t *dst_row = dst_bgra + (size_t)y * hd_edge;
+            for (uint32_t x = 0; x < hd_edge; x++) {
+                uint32_t c = src_row[x];
+                dst_row[x] = (c & 0xFF00FF00u) | ((c >> 16) & 0xFFu) | ((c & 0xFFu) << 16);
+            }
+        }
+        s_port_hd_edge = edge;
+        s_port_hd_ready = 1;
+
+        /* 3x3 box downsample back to native guest RAM so the game's quantizer sees crisp faces */
+        uint8_t *mem = (uint8_t *)xbox_GetMemoryOffset();
+        uint32_t *guest_px = (uint32_t *)(mem + s_port_target);
+        if (s_port_swizzled) swizzle_tables(edge, edge);
+        for (uint32_t y = 0; y < edge; y++) {
+            for (uint32_t x = 0; x < edge; x++) {
+                uint32_t rb = 0, gb = 0, bb = 0, ab = 0;
+                for (uint32_t dy = 0; dy < PORT_SCALE; dy++) {
+                    for (uint32_t dx = 0; dx < PORT_SCALE; dx++) {
+                        uint32_t p = dst_bgra[(y * PORT_SCALE + dy) * hd_edge + (x * PORT_SCALE + dx)];
+                        bb += p & 0xFFu;
+                        gb += (p >> 8) & 0xFFu;
+                        rb += (p >> 16) & 0xFFu;
+                        ab += (p >> 24) & 0xFFu;
+                    }
+                }
+                uint32_t avg = ((bb + 4u) / 9u) | (((gb + 4u) / 9u) << 8) |
+                               (((rb + 4u) / 9u) << 16) | (((ab + 4u) / 9u) << 24);
+                uint32_t out_idx = s_port_swizzled ? (s_swz_col[x] | s_swz_row[y]) : (y * edge + x);
+                guest_px[out_idx] = avg;
+            }
+        }
+    }
+    dkMemBlockDestroy(rb_blk);
+    s_port_active = 0;
+    s_port_drawn = 0;
+}
+
+int nv2a_portrait_take(uint32_t edge, uint8_t *out_bgra)
+{
+    nv2a_portrait_flush();
+    if (!s_port_hd_ready || s_port_hd_edge != edge || !s_port_hd_bgra)
+        return 0;
+    if (out_bgra) {
+        size_t bytes = (size_t)(edge * PORT_SCALE) * (size_t)(edge * PORT_SCALE) * 4u;
+        memcpy(out_bgra, s_port_hd_bgra, bytes);
+    }
+    free(s_port_hd_bgra);
+    s_port_hd_bgra = NULL;
+    s_port_hd_ready = 0;
+    return 1;
+}
+
+void nv2a_portrait_notify_changed(void)
+{
+    s_port_gen++;
+    /* Invalidate cached 128x128 / 32x32 paletted textures so refreshed portraits show immediately */
+    for (int i = 0; i < DK_MAX_TEX; i++) {
+        if (s_tex_cache[i].used && s_tex_cache[i].color == 0x0Bu &&
+            s_tex_cache[i].w == s_tex_cache[i].h &&
+            (s_tex_cache[i].w == 128u || s_tex_cache[i].w == 32u)) {
+            s_tex_cache[i].content_hash = 0;
+        }
+    }
+}
+
+/* Clean-background snapshot for Z-only loading screens (e.g. VS ONE ON ONE poster)
+ * where the game clears depth without clearing color and alpha-blends the pulsing
+ * heart (tex=8368B000) every frame. Without restoring the untouched background, the
+ * heart accumulates onto itself and freezes opaque. */
+static DkMemBlock  s_vs_bg_blk = NULL;
+static DkImage     s_vs_bg_img;
+static DkImageView s_vs_bg_view;
+static uint32_t    s_vs_bg_w = 0, s_vs_bg_h = 0;
+static int         s_vs_bg_rt = -1;
+static int         s_vs_bg_saved = 0;
+static int         s_clr_no_color_frame = 0;
+
+static int vs_bg_ensure(uint32_t w, uint32_t h)
+{
+    if (s_vs_bg_blk && s_vs_bg_w == w && s_vs_bg_h == h)
+        return 1;
+    if (s_vs_bg_blk) {
+        dkQueueWaitIdle(s_queue);
+        dkMemBlockDestroy(s_vs_bg_blk);
+        s_vs_bg_blk = NULL;
+    }
+    DkImageLayoutMaker ilm;
+    dkImageLayoutMakerDefaults(&ilm, s_dev);
+    ilm.flags = DkImageFlags_UsageRender | DkImageFlags_HwCompression;
+    ilm.format = DkImageFormat_RGBA8_Unorm;
+    ilm.dimensions[0] = w;
+    ilm.dimensions[1] = h;
+    DkImageLayout l;
+    dkImageLayoutInitialize(&l, &ilm);
+    uint32_t sz = align_up((uint32_t)dkImageLayoutGetSize(&l), DK_MEMBLOCK_ALIGNMENT);
+    DkMemBlockMaker mbm;
+    dkMemBlockMakerDefaults(&mbm, s_dev, sz);
+    mbm.flags = DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image;
+    s_vs_bg_blk = dkMemBlockCreate(&mbm);
+    if (!s_vs_bg_blk) {
+        s_vs_bg_w = s_vs_bg_h = 0;
+        return 0;
+    }
+    dkImageInitialize(&s_vs_bg_img, &l, s_vs_bg_blk, 0);
+    dkImageViewDefaults(&s_vs_bg_view, &s_vs_bg_img);
+    s_vs_bg_w = w;
+    s_vs_bg_h = h;
+    return 1;
+}
+
 /* ── Backend Callbacks ────────────────────────────────────────────── */
 static void dk_clear(const Nv2aSurface *s, const Nv2aRenderState *rs,
                      uint32_t flags, uint32_t argb, uint32_t zstencil)
 {
     if (!dk_init()) return;
     if (dkQueueIsInErrorState(s_queue)) { s_diag_qerr++; return; }
+    int is_port = (s_port_active && (s->color_va & 0x7FFFFFFFu) == s_port_target &&
+                   s->width == s_port_edge && s->height == s_port_edge &&
+                   portrait_rt_ensure(s_port_edge * PORT_SCALE));
+    if (!is_port && s_port_active && s_port_drawn)
+        nv2a_portrait_flush();
     begin_cmd_if_needed();
-    int rt = rt_get(s->color_va, rs ? rs->zeta_va : 0, s->width, s->height);
-    bind_rt(rt);
-    {
+    int rt = -1;
+    if (is_port) {
+        portrait_bind_rt();
+        DkScissor sc = { 0, 0, s_port_rt_edge, s_port_rt_edge };
+        dkCmdBufSetScissors(s_cmdbuf[s_cur_slot], 0, &sc, 1);
+        s_st_sc = sc;
+        s_st_sc_valid = 1;
+        s_port_drawn = 1;
+    } else {
+        s_port_rt_bound = 0;
+        rt = rt_get(s->color_va, rs ? rs->zeta_va : 0, s->width, s->height);
+        bind_rt(rt);
         uint32_t rt_w = (rt >= 0) ? s_rts[rt].w : s->width;
         uint32_t rt_h = (rt >= 0) ? s_rts[rt].h : s->height;
         DkScissor sc = { 0, 0, rt_w, rt_h };
@@ -2753,6 +3306,14 @@ static void dk_clear(const Nv2aSurface *s, const Nv2aRenderState *rs,
     }
     s_diag_clears_frame++;
     s_diag_clears_tot++;
+    if (!is_port && rt >= 0) {
+        if (flags & 0xF0) {
+            s_clr_no_color_frame = 0;
+            s_vs_bg_saved = 0;
+        } else if (flags & 0x03) {
+            s_clr_no_color_frame = 1;
+        }
+    }
     if (flags & 0xF0) {
         if (rt >= 0) s_rts[rt].has_wide = 0;
         float c[4] = {
@@ -2871,8 +3432,22 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     begin_cmd_if_needed();
 
     uint64_t _dt0 = armGetSystemTick();
-    int rt = rt_get(b->color_va, b->zeta_va, b->surface.width, b->surface.height);
-    bind_rt(rt);
+    int is_port = (s_port_active && (b->color_va & 0x7FFFFFFFu) == s_port_target &&
+                   b->surface.width == s_port_edge && b->surface.height == s_port_edge &&
+                   portrait_rt_ensure(s_port_edge * PORT_SCALE));
+    if (!is_port && s_port_active && s_port_drawn) {
+        nv2a_portrait_flush();
+        begin_cmd_if_needed();
+    }
+    int rt = -1;
+    if (is_port) {
+        portrait_bind_rt();
+        s_port_drawn = 1;
+    } else {
+        s_port_rt_bound = 0;
+        rt = rt_get(b->color_va, b->zeta_va, b->surface.width, b->surface.height);
+        bind_rt(rt);
+    }
 
     /* Build vertex shader */
     DkShader *vs = &s_fixed_vs;
@@ -3202,6 +3777,26 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
     }
     s_st_valid = 1;
 
+    /* Restore untouched VS poster background before alpha-blending the pulsing heart */
+    if (!is_port && rt >= 0 && s_clr_no_color_frame && b->tex_va[0] == 0x8368B000u &&
+        b->vertex_count == 4 && r[R_BLEND_EN]) {
+        uint32_t rw = s_rts[rt].w, rh = s_rts[rt].h;
+        DkImageRect full = { 0, 0, 0, rw, rh, 1 };
+        if (!s_vs_bg_saved || s_vs_bg_rt != rt || s_vs_bg_w != rw || s_vs_bg_h != rh) {
+            if (vs_bg_ensure(rw, rh)) {
+                dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image);
+                dkCmdBufCopyImage(cb, &s_rts[rt].color_view, &full, &s_vs_bg_view, &full, 0);
+                dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image);
+                s_vs_bg_saved = 1;
+                s_vs_bg_rt = rt;
+            }
+        } else {
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image);
+            dkCmdBufCopyImage(cb, &s_vs_bg_view, &full, &s_rts[rt].color_view, &full, 0);
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image);
+        }
+    }
+
     if (tex0_is_rt) {
         s_ws_st_rt_quad++;
         if (ws_mode != WS_PLACE_NONE) {
@@ -3214,8 +3809,8 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
 
     {
         uint32_t src_w = b->surface.width, src_h = b->surface.height;
-        uint32_t rt_w = (rt >= 0) ? s_rts[rt].w : src_w;
-        uint32_t rt_h = (rt >= 0) ? s_rts[rt].h : src_h;
+        uint32_t rt_w = is_port ? s_port_rt_edge : ((rt >= 0) ? s_rts[rt].w : src_w);
+        uint32_t rt_h = is_port ? s_port_rt_edge : ((rt >= 0) ? s_rts[rt].h : src_h);
         uint32_t aa_sx = (uint32_t)(b->aa_sx > 0.5f ? b->aa_sx : 1.0f);
         uint32_t aa_sy = (uint32_t)(b->aa_sy > 0.5f ? b->aa_sy : 1.0f);
         uint32_t x0 = (r[R_SURF_CLIP_X] & 0xFFFFu) * aa_sx;
@@ -3525,6 +4120,155 @@ static void dk_draw_raw(const Nv2aRawBatch *b)
         s_diag_max_draws_frame = s_diag_draws_in_frame;
 }
 
+/* Present a frozen copy of the last game frame with the Mod Menu overlaid.
+ * Running this in a loop inside dk_flip() pauses the entire game (fights,
+ * animated menus, cutscenes) while keeping menu navigation responsive. */
+static void dk_present_mod_menu_frame(int frozen_rt, int frozen_wide, int frozen_do_sf)
+{
+    begin_cmd_if_needed();
+    DkCmdBuf cb = s_cmdbuf[s_cur_slot];
+    if (dkQueueIsInErrorState(s_queue)) {
+        s_cmd_open = 0;
+        return;
+    }
+
+    int fb = dkQueueAcquireImage(s_queue, s_swapchain);
+    const DkImageView *fbv = &s_fb_views[fb];
+    dkCmdBufBindRenderTargets(cb, &fbv, 1, NULL);
+
+    int flip_has_rt = (frozen_rt >= 0 && s_rts[frozen_rt].used);
+    if (!flip_has_rt || (!frozen_wide && !frozen_do_sf)) {
+        float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+        dkCmdBufClearColor(cb, 0, DkColorMask_RGBA, black);
+    }
+
+    if (flip_has_rt) {
+        DkRasterizerState rs; dkRasterizerStateDefaults(&rs);
+        rs.cullMode = DkFace_None;
+        DkDepthStencilState dss; dkDepthStencilStateDefaults(&dss);
+        dss.depthTestEnable = false; dss.depthWriteEnable = false;
+        DkColorState cs; dkColorStateDefaults(&cs);
+        DkColorWriteState cws; dkColorWriteStateDefaults(&cws);
+        dkCmdBufBindRasterizerState(cb, &rs);
+        dkCmdBufBindDepthStencilState(cb, &dss);
+        dkCmdBufBindColorState(cb, &cs);
+        dkCmdBufBindColorWriteState(cb, &cws);
+
+        if (frozen_do_sf) {
+            DkViewport vp = { 0.0f, 0.0f, (float)DK_SCREEN_W, (float)DK_SCREEN_H, 0.0f, 1.0f };
+            DkScissor sc_full = { 0, 0, DK_SCREEN_W, DK_SCREEN_H };
+            DkScissor sc_43   = { (uint32_t)(DK_SCREEN_W / 8), 0, (uint32_t)(DK_SCREEN_W * 3 / 4), DK_SCREEN_H };
+            dkCmdBufSetViewports(cb, 0, &vp, 1);
+            dkCmdBufSetScissors(cb, 0, &sc_full, 1);
+            const DkShader *sh[2] = { &s_blit_vs, &s_blit_fs };
+            dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh, 2);
+            DkResHandle hs = dkMakeTextureHandle(s_sf_desc[0], sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &hs, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+
+            dkCmdBufSetScissors(cb, 0, &sc_43, 1);
+            if (s_rcas_ready && s_rcas_strength > 0.001f) {
+                DkGpuAddr ru_gpu = 0;
+                RcasUniforms *ru = (RcasUniforms *)data_alloc(sizeof(RcasUniforms), DK_UNIFORM_BUF_ALIGNMENT, &ru_gpu);
+                if (ru) {
+                    ru->params[0] = s_rcas_con;
+                    ru->params[1] = ru->params[2] = ru->params[3] = 0.0f;
+                    const DkShader *rsh[2] = { &s_blit_vs, &s_rcas_fs };
+                    dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, rsh, 2);
+                    dkCmdBufBindUniformBuffer(cb, DkStage_Fragment, 1, ru_gpu, align_up(sizeof(RcasUniforms), DK_UNIFORM_BUF_ALIGNMENT));
+                }
+            }
+            hs = dkMakeTextureHandle(s_rts[frozen_rt].desc_idx, sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &hs, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+        } else {
+            float dst_w = frozen_wide ? (float)DK_SCREEN_W : ((float)DK_SCREEN_H * 4.0f / 3.0f);
+            float dst_x = ((float)DK_SCREEN_W - dst_w) * 0.5f;
+            DkViewport vp = { dst_x, 0.0f, dst_w, (float)DK_SCREEN_H, 0.0f, 1.0f };
+            DkScissor sc = { (uint32_t)dst_x, 0, (uint32_t)dst_w, DK_SCREEN_H };
+            dkCmdBufSetViewports(cb, 0, &vp, 1);
+            dkCmdBufSetScissors(cb, 0, &sc, 1);
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+            int use_pp = 0;
+            if (s_rcas_ready && s_rcas_strength > 0.001f) {
+                DkGpuAddr ru_gpu = 0;
+                RcasUniforms *ru = (RcasUniforms *)data_alloc(sizeof(RcasUniforms), DK_UNIFORM_BUF_ALIGNMENT, &ru_gpu);
+                if (ru) {
+                    ru->params[0] = s_rcas_con;
+                    ru->params[1] = ru->params[2] = ru->params[3] = 0.0f;
+                    const DkShader *rsh[2] = { &s_blit_vs, &s_rcas_fs };
+                    dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, rsh, 2);
+                    dkCmdBufBindUniformBuffer(cb, DkStage_Fragment, 1, ru_gpu, align_up(sizeof(RcasUniforms), DK_UNIFORM_BUF_ALIGNMENT));
+                    use_pp = 1;
+                }
+            }
+            if (!use_pp) {
+                const DkShader *sh[2] = { &s_blit_vs, &s_blit_fs };
+                dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, sh, 2);
+            }
+            DkResHandle h = dkMakeTextureHandle(s_rts[frozen_rt].desc_idx, sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &h, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+        }
+    }
+
+    if (s_samplers_dirty) {
+        s_samplers_dirty = 0;
+        for (uint32_t u = 0; u < 4; u++)
+            for (uint32_t v = 0; v < 4; v++)
+                init_sampler_desc(u * 4 + v, map_wrap(u + 1), map_wrap(v + 1));
+        dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Descriptors);
+    }
+
+    if (s_menu_ready) {
+        const uint32_t *mpx = defjam_mod_menu_render_if_dirty();
+        if (mpx && s_menu_stage_cpu) {
+            memcpy(s_menu_stage_cpu, mpx, (size_t)MENU_W * MENU_H * 4u);
+            DkCopyBuf msrc = { s_menu_stage_gpu, 0, 0 };
+            DkImageRect mdst = { 0, 0, 0, MENU_W, MENU_H, 1 };
+            dkCmdBufCopyBufferToImage(cb, &msrc, &s_menu_view, &mdst, 0);
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+        }
+        float fit_w = (float)DK_SCREEN_W * 0.92f;
+        float fit_h = fit_w * ((float)MENU_H / (float)MENU_W);
+        if (fit_h > (float)DK_SCREEN_H * 0.92f) {
+            fit_h = (float)DK_SCREEN_H * 0.92f;
+            fit_w = fit_h * ((float)MENU_W / (float)MENU_H);
+        }
+        float mx = ((float)DK_SCREEN_W - fit_w) * 0.5f;
+        float my = ((float)DK_SCREEN_H - fit_h) * 0.5f;
+        DkViewport mvp = { mx, my, fit_w, fit_h, 0.0f, 1.0f };
+        DkScissor msc = { (uint32_t)mx, (uint32_t)my, (uint32_t)fit_w, (uint32_t)fit_h };
+        dkCmdBufSetViewports(cb, 0, &mvp, 1);
+        dkCmdBufSetScissors(cb, 0, &msc, 1);
+        const DkShader *msh[2] = { &s_blit_vs, &s_ovl_fs };
+        dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, msh, 2);
+        DkResHandle mhd = dkMakeTextureHandle(s_menu_desc, sampler_index_for(3, 3));
+        dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &mhd, 1);
+        DkColorState mcs; dkColorStateDefaults(&mcs);
+        dkColorStateSetBlendEnable(&mcs, 0, true);
+        dkCmdBufBindColorState(cb, &mcs);
+        DkBlendState mbs; dkBlendStateDefaults(&mbs);
+        mbs.colorBlendOp = mbs.alphaBlendOp = DkBlendOp_Add;
+        mbs.srcColorBlendFactor = mbs.srcAlphaBlendFactor = DkBlendFactor_SrcAlpha;
+        mbs.dstColorBlendFactor = mbs.dstAlphaBlendFactor = DkBlendFactor_InvSrcAlpha;
+        dkCmdBufBindBlendStates(cb, 0, &mbs, 1);
+        dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+    }
+
+    dkCmdBufSignalFence(cb, &s_fence[s_cur_slot], false);
+    DkCmdList cl = dkCmdBufFinishList(cb);
+    dkQueueSubmitCommands(s_queue, cl);
+    if (!dkQueueIsInErrorState(s_queue)) {
+        dkQueuePresentImage(s_queue, s_swapchain, fb);
+        s_slot_in_flight[s_cur_slot] = 1;
+        s_cur_slot = (s_cur_slot + 1) % DK_NUM_SLOTS;
+    }
+    s_cmd_open = 0;
+    s_cur_rt = -1;
+    s_st_tex_valid = 0;
+}
+
 static void dk_flip(void)
 {
     if (!dk_init()) return;
@@ -3565,7 +4309,7 @@ static void dk_flip(void)
     int flip_has_rt = (s_last_rt >= 0 && s_rts[s_last_rt].used);
     int wide = 0, want_sf = 0, do_sf = 0;
     if (flip_has_rt) {
-        wide = (nv2a_ws_get_k() < 0.999f) || xbox_video_widescreen() || (getenv("RECOMP_WIDESCREEN") && *getenv("RECOMP_WIDESCREEN") == '1');
+        wide = (nv2a_ws_get_k() < 0.999f);
         want_sf = nv2a_ws_want_side_fill();
         do_sf = wide && s_sf_ready && want_sf && !s_rts[s_last_rt].has_wide;
     }
@@ -3697,6 +4441,54 @@ static void dk_flip(void)
         }
     }
 
+    /* Voice subtitles overlay (UTF-8, drawn only when a line is active) */
+    if (s_sub_ready) {
+        char sub_text[256];
+        if (pc_speech_subs_current(sub_text, sizeof sub_text) && sub_text[0]) {
+            if (strcmp(sub_text, s_sub_last) != 0) {
+                snprintf(s_sub_last, sizeof s_sub_last, "%s", sub_text);
+                sub_rasterize(sub_text);
+                DkGpuAddr sgpu = 0;
+                void *scpu = data_alloc(sizeof s_sub_pixels, 256, &sgpu);
+                if (scpu) {
+                    memcpy(scpu, s_sub_pixels, sizeof s_sub_pixels);
+                    DkCopyBuf src = { sgpu, 0, 0 };
+                    DkImageRect dst = { 0, 0, 0, SUB_W, SUB_H, 1 };
+                    dkCmdBufCopyBufferToImage(cb, &src, &s_sub_view, &dst, 0);
+                    dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+                }
+            }
+            float scale = (float)DK_SCREEN_W / 640.0f;
+            float sw = (float)SUB_W * scale;
+            float sh = (float)SUB_H * scale;
+            if (sw > (float)DK_SCREEN_W - 32.0f) {
+                float fit = ((float)DK_SCREEN_W - 32.0f) / sw;
+                sw *= fit; sh *= fit;
+            }
+            float sx = ((float)DK_SCREEN_W - sw) * 0.5f;
+            float sy = (float)DK_SCREEN_H - sh - 24.0f;
+            DkViewport svp = { sx, sy, sw, sh, 0.0f, 1.0f };
+            DkScissor ssc = { (uint32_t)sx, (uint32_t)sy, (uint32_t)sw, (uint32_t)sh };
+            dkCmdBufSetViewports(cb, 0, &svp, 1);
+            dkCmdBufSetScissors(cb, 0, &ssc, 1);
+            const DkShader *ssh[2] = { &s_blit_vs, &s_ovl_fs };
+            dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, ssh, 2);
+            DkResHandle shd = dkMakeTextureHandle(s_sub_desc, sampler_index_for(3, 3));
+            dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &shd, 1);
+            DkColorState scs; dkColorStateDefaults(&scs);
+            dkColorStateSetBlendEnable(&scs, 0, true);
+            dkCmdBufBindColorState(cb, &scs);
+            DkBlendState sbs; dkBlendStateDefaults(&sbs);
+            sbs.colorBlendOp = sbs.alphaBlendOp = DkBlendOp_Add;
+            sbs.srcColorBlendFactor = sbs.srcAlphaBlendFactor = DkBlendFactor_SrcAlpha;
+            sbs.dstColorBlendFactor = sbs.dstAlphaBlendFactor = DkBlendFactor_InvSrcAlpha;
+            dkCmdBufBindBlendStates(cb, 0, &sbs, 1);
+            dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+        } else {
+            s_sub_last[0] = '\0';
+        }
+    }
+
     /* FPS overlay (toggle: L + R + D-Pad Down) */
     if (s_ovl_ready) {
         ovl_poll_toggle();
@@ -3750,6 +4542,52 @@ static void dk_flip(void)
         }
     }
 
+    /* Apply live AF / LOD bias sampler changes safely on the render thread */
+    if (s_samplers_dirty) {
+        s_samplers_dirty = 0;
+        for (uint32_t u = 0; u < 4; u++)
+            for (uint32_t v = 0; v < 4; v++)
+                init_sampler_desc(u * 4 + v, map_wrap(u + 1), map_wrap(v + 1));
+        dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Descriptors);
+    }
+
+    /* Switch Mod Menu overlay (hold Minus 1s) */
+    if (s_menu_ready && defjam_mod_menu_is_open()) {
+        const uint32_t *mpx = defjam_mod_menu_render_if_dirty();
+        if (mpx && s_menu_stage_cpu) {
+            memcpy(s_menu_stage_cpu, mpx, (size_t)MENU_W * MENU_H * 4u);
+            DkCopyBuf msrc = { s_menu_stage_gpu, 0, 0 };
+            DkImageRect mdst = { 0, 0, 0, MENU_W, MENU_H, 1 };
+            dkCmdBufCopyBufferToImage(cb, &msrc, &s_menu_view, &mdst, 0);
+            dkCmdBufBarrier(cb, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+        }
+        float fit_w = (float)DK_SCREEN_W * 0.92f;
+        float fit_h = fit_w * ((float)MENU_H / (float)MENU_W);
+        if (fit_h > (float)DK_SCREEN_H * 0.92f) {
+            fit_h = (float)DK_SCREEN_H * 0.92f;
+            fit_w = fit_h * ((float)MENU_W / (float)MENU_H);
+        }
+        float mx = ((float)DK_SCREEN_W - fit_w) * 0.5f;
+        float my = ((float)DK_SCREEN_H - fit_h) * 0.5f;
+        DkViewport mvp = { mx, my, fit_w, fit_h, 0.0f, 1.0f };
+        DkScissor msc = { (uint32_t)mx, (uint32_t)my, (uint32_t)fit_w, (uint32_t)fit_h };
+        dkCmdBufSetViewports(cb, 0, &mvp, 1);
+        dkCmdBufSetScissors(cb, 0, &msc, 1);
+        const DkShader *msh[2] = { &s_blit_vs, &s_ovl_fs };
+        dkCmdBufBindShaders(cb, DkStageFlag_GraphicsMask, msh, 2);
+        DkResHandle mhd = dkMakeTextureHandle(s_menu_desc, sampler_index_for(3, 3));
+        dkCmdBufBindTextures(cb, DkStage_Fragment, 0, &mhd, 1);
+        DkColorState mcs; dkColorStateDefaults(&mcs);
+        dkColorStateSetBlendEnable(&mcs, 0, true);
+        dkCmdBufBindColorState(cb, &mcs);
+        DkBlendState mbs; dkBlendStateDefaults(&mbs);
+        mbs.colorBlendOp = mbs.alphaBlendOp = DkBlendOp_Add;
+        mbs.srcColorBlendFactor = mbs.srcAlphaBlendFactor = DkBlendFactor_SrcAlpha;
+        mbs.dstColorBlendFactor = mbs.dstAlphaBlendFactor = DkBlendFactor_InvSrcAlpha;
+        dkCmdBufBindBlendStates(cb, 0, &mbs, 1);
+        dkCmdBufDraw(cb, DkPrimitive_Triangles, 3, 1, 0, 0);
+    }
+
     if (s_ts_cpu) {
         DkGpuAddr a2 = s_ts_gpu + (uint32_t)((s_cur_slot * 3 + 2) * sizeof(DkTsReport));
         dkCmdBufReportCounter(cb, DkCounter_Timestamp, a2);
@@ -3797,6 +4635,31 @@ static void dk_flip(void)
     s_cur_slot = (s_cur_slot + 1) % DK_NUM_SLOTS;
     s_frame++;
     s_fps_frames++;
+
+    /* Pause the game while the Mod Menu is open, keeping the frozen frame on screen */
+    if (s_menu_ready && defjam_mod_menu_is_open()) {
+        int frozen_rt = s_last_rt;
+        int frozen_wide = wide;
+        int frozen_do_sf = do_sf;
+        while (defjam_mod_menu_is_open() && !dkQueueIsInErrorState(s_queue)) {
+            ovl_poll_toggle();
+            if (defjam_mod_menu_restart_requested()) {
+                fprintf(stderr, "[MODMENU] dk_flip: waiting for GPU idle before restart...\n");
+                fflush(stderr);
+                if (s_queue)
+                    dkQueueWaitIdle(s_queue);
+                s_dk_idle_for_restart = 1;
+                fprintf(stderr, "[MODMENU] dk_flip: GPU idle, parked for main-thread restart\n");
+                fflush(stderr);
+                for (;;)
+                    svcSleepThread(50000000ULL);
+            }
+            if (!defjam_mod_menu_is_open())
+                break;
+            dk_present_mod_menu_frame(frozen_rt, frozen_wide, frozen_do_sf);
+        }
+        s_last_rt = frozen_rt;
+    }
 
     if (s_fps_log) {
         static uint64_t s_prev_pres_tick = 0;
@@ -3937,6 +4800,50 @@ void nv2a_dk_install(void)
 {
     nv2a_backend_register(&s_backend_dk);
     fprintf(stderr, "[nv2a_dk] registered bare-metal Deko3D backend (uam + XRTEX01 HD textures)\n");
+}
+
+void nv2a_dk_show_progress(const char *label, const char *note, float progress, int finishing)
+{
+    if (!dk_init()) return;
+    if (!s_prog_ready || !s_swapchain || !s_queue) return;
+    const char *prev_label = s_prog_label;
+    const char *prev_note  = s_prog_note;
+    s_prog_label = (label && *label) ? label : "PREPARING GRAPHICS";
+    s_prog_note  = (note && *note) ? note : NULL;
+    if (finishing) {
+        dk_play_loading_finish_fade();
+    } else {
+        dk_draw_shader_progress_ex(progress, 1.0f, 0);
+    }
+    s_prog_label = prev_label;
+    s_prog_note  = prev_note;
+}
+
+void nv2a_dk_shutdown(void)
+{
+    if (!s_ready && !s_dev)
+        return;
+    s_ready = 0;
+
+    if (s_queue)
+        dkQueueWaitIdle(s_queue);
+
+    nv2a_dk_uam_shutdown();
+
+    if (s_swapchain) { dkSwapchainDestroy(s_swapchain); s_swapchain = NULL; }
+    if (s_fb_blk)    { dkMemBlockDestroy(s_fb_blk);     s_fb_blk = NULL; }
+    if (s_queue)     { dkQueueDestroy(s_queue);         s_queue = NULL; }
+
+    if (s_menu_stage_blk) { dkMemBlockDestroy(s_menu_stage_blk); s_menu_stage_blk = NULL; s_menu_stage_cpu = NULL; }
+    if (s_ts_blk)         { dkMemBlockDestroy(s_ts_blk);         s_ts_blk = NULL; }
+    for (int i = 0; i < DK_NUM_SLOTS; i++) {
+        if (s_cmd_blk[i]) { dkMemBlockDestroy(s_cmd_blk[i]); s_cmd_blk[i] = NULL; }
+    }
+    if (s_desc_blk) { dkMemBlockDestroy(s_desc_blk); s_desc_blk = NULL; }
+    if (s_img_blk)  { dkMemBlockDestroy(s_img_blk);  s_img_blk = NULL; }
+    if (s_data_blk) { dkMemBlockDestroy(s_data_blk); s_data_blk = NULL; }
+    if (s_code_blk) { dkMemBlockDestroy(s_code_blk); s_code_blk = NULL; }
+    if (s_dev)      { dkDeviceDestroy(s_dev);        s_dev = NULL; }
 }
 
 /* Telemetry hooks used by switch_nx.c perf_report() */

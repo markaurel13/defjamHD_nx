@@ -2725,7 +2725,8 @@ static VpcProg *vpc_get(void)
         p->start = s_vp.prog_start;
         p->why = "";
         vpc_analyse(p);
-        if (getenv("RECOMP_CULL_TRACE") && shown++ < 40) {
+        if (getenv("RECOMP_CULL_TRACE") && shown < 40) {
+            shown++;
             uint32_t i;
             fprintf(stderr, "[cull] program at %u: %s%s, slice %u, oPos types x %d y %d w %d, den %d%s\n",
                     p->start, p->ok ? "eligible" : "not eligible: ", p->ok ? "" : p->why,
@@ -3263,6 +3264,8 @@ static int   s_ws_frame_has_2d_pic = 0;
 static int   s_ws_last_side_fill = 0;
 static int   s_ws_left_in_box = 1;
 static int   s_ws_left_agree = 0;
+static float s_ws_chyron_cur_x1 = -1e9f;
+static float s_ws_chyron_prev_x1 = -1e9f;
 
 void nv2a_ws_configure(float k, float hud_reach)
 {
@@ -3312,6 +3315,8 @@ void nv2a_ws_on_flip(void)
     } else {
         s_ws_left_agree = 0;
     }
+    s_ws_chyron_prev_x1 = s_ws_chyron_cur_x1;
+    s_ws_chyron_cur_x1 = -1e9f;
     s_ws_frame_has_3d = 0;
     s_ws_frame_has_wide = 0;
     s_ws_frame_has_2d_pic = 0;
@@ -3597,6 +3602,13 @@ static void raw_batch(void)
             uint32_t blend_dst = s_reg[0x0348u / 4];
             int is_mul_vignette = (blend_en != 0u && blend_src == 0x0306u && blend_dst == 0u);
             if (s_ws_left_tag > 0.0f && y0 >= s_ws_left_tag - 256.0f && y0 < s_ws_left_tag + 768.0f) {
+                /* feloader.apt `chyron` parks off-screen left with its right torn tip at x1=15.0
+                 * (hidden by 4:3 CRT overscan, but visible on 16:9 digital panels). Suppress the
+                 * entire clip while all of its quads remain in that parked range. */
+                if (x1 > s_ws_chyron_cur_x1)
+                    s_ws_chyron_cur_x1 = x1;
+                if (s_ws_chyron_prev_x1 <= 15.5f)
+                    return;
                 rb.ws_dy = -s_ws_left_tag;
                 rb.ws_mode = s_ws_left_in_box ? 1 : 2; /* CENTER over side fill, LEFT edge otherwise */
             } else if (x0 <= 2.0f && x1 >= 638.0f && y0 <= 2.0f && y1 >= 478.0f &&
@@ -3790,7 +3802,8 @@ static void draw_primitive(void)
             const char *e = getenv("RECOMP_TRACE_FLIP");
             from = e ? atol(e) : 0;
         }
-        if (s_gpu.flips >= (uint32_t)from && shown++ < (from ? 3000 : 6)) {
+        if (s_gpu.flips >= (uint32_t)from && shown < (from ? 3000 : 6)) {
+            shown++;
             fprintf(stderr, "  [GPU] --- batch at flip %u, xform mode %u, tex fmt 0x%08X addr %u/%u\n",
                     s_gpu.flips, s_gpu.xform_mode, s_tex_reg[1], s_gpu.tex.addr_u, s_gpu.tex.addr_v);
             fprintf(stderr, "  [GPU]   light en %u mask 0x%X colmat 0x%X ctl 0x%X ambient %g %g %g"
@@ -3852,7 +3865,8 @@ static void draw_primitive(void)
             if (batch_is_vp()) {
                 static int prog_shown;
                 uint32_t pc;
-                if (!prog_shown++) {
+                if (!prog_shown) {
+                    prog_shown = 1;
                     fprintf(stderr, "  [VP] start %u load %u const_load %u\n",
                             s_vp.prog_start, s_vp.prog_load, s_vp.const_load);
                     for (pc = s_vp.prog_start; pc < VP_SLOTS && pc < s_vp.prog_start + 40; pc++) {
@@ -4501,7 +4515,7 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
     }
     if (pb_verbose() && (method == 0x17C4 || (method >= 0x0C00 && method < 0x0C24))) {
         static int shown;
-        if (shown++ < 20)
+        if (shown < 20 && ++shown)
             fprintf(stderr, "  [GPU] back-light method 0x%04X = 0x%08X\n", method, param);
     }
     /* BACK_END_WRITE_SEMAPHORE_RELEASE. The title's pointer already names the
@@ -4602,7 +4616,7 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
             static unsigned handled_n, shown;
             int ok = nv[0x400720 / 4] != 2;
             handled_n += ok;
-            if (!ok || shown++ < 8 || (handled_n & 1023) == 0)
+            if (!ok || (shown < 8 && ++shown) || (handled_n & 1023) == 0)
             {
                 extern int xbox_IrqlRaisedCount(void);
                 fprintf(stderr, "  [PB] NOP(%u) trap %s, %u handled so far "
@@ -4844,7 +4858,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
             s_backend->flip();
         if (pb_verbose()) {
             static unsigned n;
-            if (n++ < 8) {
+            if (n < 8) {
+                n++;
                 fprintf(stderr, "  [GPU] flip %u: read=%u write=%u\n",
                         s_gpu.flips, s_gpu.flip_read, s_gpu.flip_write);
                 fflush(stderr);

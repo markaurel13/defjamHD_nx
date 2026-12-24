@@ -178,6 +178,40 @@ static int stick_mag(HidAnalogStickState s)
     return (s.x < 0 ? -s.x : s.x) + (s.y < 0 ? -s.y : s.y);
 }
 
+__attribute__((weak)) int  defjam_mod_menu_is_open(void) { return 0; }
+__attribute__((weak)) int  defjam_mod_menu_blocks_input(void) { return defjam_mod_menu_is_open(); }
+__attribute__((weak)) void defjam_mod_menu_notify_close_btns_released(void) {}
+
+static int s_rumble_disabled = -1;
+
+int xbox_nx_get_rumble(void)
+{
+    if (s_rumble_disabled < 0) {
+        const char *e = getenv("RECOMP_RUMBLE");
+        s_rumble_disabled = (e && strcmp(e, "0") == 0) ? 1 : 0;
+    }
+    return !s_rumble_disabled;
+}
+
+void xbox_nx_set_rumble(int on)
+{
+    s_rumble_disabled = on ? 0 : 1;
+}
+
+int xbox_nx_get_nintendo_layout(void)
+{
+    if (!s_ready) {
+        const char *layout = getenv("RECOMP_PAD_LAYOUT");
+        return (layout && strcmp(layout, "position") == 0) ? 0 : 1;
+    }
+    return s_positional ? 0 : 1;
+}
+
+void xbox_nx_set_nintendo_layout(int on)
+{
+    s_positional = on ? 0 : 1;
+}
+
 int xbox_nx_pad_read(unsigned port, uint16_t *digital, uint8_t analog[8],
                      int16_t thumbs[4])
 {
@@ -188,6 +222,12 @@ int xbox_nx_pad_read(unsigned port, uint16_t *digital, uint8_t analog[8],
 
     if (port >= NX_PADS)
         return 0;
+    if (defjam_mod_menu_is_open()) {
+        *digital = 0;
+        memset(analog, 0, 8);
+        memset(thumbs, 0, 4 * sizeof(int16_t));
+        return 1;
+    }
     mutexLock(&s_lock);
     if (!s_ready)
         nx_pad_init();
@@ -221,6 +261,13 @@ int xbox_nx_pad_read(unsigned port, uint16_t *digital, uint8_t analog[8],
 
     if (!mask[port])
         return 0;
+
+    if (defjam_mod_menu_blocks_input()) {
+        *digital = 0;
+        memset(analog, 0, 8);
+        memset(thumbs, 0, 4 * sizeof(int16_t));
+        return 1;
+    }
 
     *digital = 0;
     if (b & HidNpadButton_Up)     *digital |= 0x0001;
@@ -300,7 +347,6 @@ void xbox_nx_pad_rumble(unsigned port, uint16_t left, uint16_t right)
         { HidNpadIdType_No1,      0, 0, {{0}} },
         { HidNpadIdType_No2,      0, 0, {{0}} },
     };
-    static int disabled = -1;
     HidVibrationDeviceHandle handles[2 * NX_SRCS];
     HidVibrationValue values[2 * NX_SRCS];
     HidVibrationValue v;
@@ -310,11 +356,11 @@ void xbox_nx_pad_rumble(unsigned port, uint16_t left, uint16_t right)
 
     if (port >= NX_PADS)
         return;
-    if (disabled < 0) {
+    if (s_rumble_disabled < 0) {
         const char *e = getenv("RECOMP_RUMBLE");
-        disabled = e && strcmp(e, "0") == 0;
+        s_rumble_disabled = (e && strcmp(e, "0") == 0) ? 1 : 0;
     }
-    if (disabled)
+    if (s_rumble_disabled)
         return;
 
     mutexLock(&s_lock);

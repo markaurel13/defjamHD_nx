@@ -4077,26 +4077,22 @@ loc_00011E40: ;
     PUSH32(esp, ebx);
     PUSH32(esp, esi);
     ebx = 0; /* xor self */
-    static int _dbg_ebx_hit = 0;
     _fa = (uint32_t)(ebx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* xor result */
     PUSH32(esp, ebx);
     ecx = 0x2FB038;
     PUSH32(esp, 0x00011E55u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0001A890u, sub_0001A890); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0001A890 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011E55u callee=sub_0001A890 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011E55: ;
     PUSH32(esp, 0x2FB038);
     PUSH32(esp, ebx);
     ecx = 0x2FB148;
     PUSH32(esp, 0x00011E65u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00012CC0u, sub_00012CC0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00012CC0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011E65u callee=sub_00012CC0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011E65: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0x285E7C);
     PUSH32(esp, 0xAC);
     PUSH32(esp, 0x00011E75u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011E75u callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011E75: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4151,19 +4147,16 @@ loc_00011EB0: ;
     MEM8(esi + 0x84) = LO8(ebx);
     MEM32(eax + 0x14) = edx;
     PUSH32(esp, 0x00011F20u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000195C0u, sub_000195C0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000195C0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011F20u callee=sub_000195C0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011F20: ;
     PUSH32(esp, esi);
     PUSH32(esp, 4);
     ecx = 0x2FB148;
     PUSH32(esp, 0x00011F2Du); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00012CC0u, sub_00012CC0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00012CC0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011F2Du callee=sub_00012CC0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011F2D: ;
     PUSH32(esp, 0x2FB000);
     PUSH32(esp, 0x00011F37u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x001ECED0u, sub_001ECED0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x001ECED0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011F37u callee=sub_001ECED0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011F37: ;
     _fb = (uint32_t)(4) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4171,7 +4164,6 @@ loc_00011F37: ;
     _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
     ecx = esp + 0x14C;
     PUSH32(esp, 0x00011F46u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000DB040u, sub_000DB040); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000DB040 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011F46u callee=sub_000DB040 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011F46: ;
     eax = esp + 0x3C;
@@ -4185,7 +4177,6 @@ loc_00011F46: ;
     MEM32(esp + 0x4C) = ebx;
     MEM32(esp + 0x48) = ebx;
     PUSH32(esp, 0x00011F6Du); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000DB170u, sub_000DB170); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000DB170 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011F6Du callee=sub_000DB170 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011F6D: ;
     eax = esp + 0x44;
@@ -4199,7 +4190,6 @@ loc_00011F6D: ;
     MEM32(esp + 0x38) = ebx;
     MEM32(esp + 0x50) = ebx;
     PUSH32(esp, 0x00011F94u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000DB1A0u, sub_000DB1A0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000DB1A0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011F94u callee=sub_000DB1A0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011F94: ;
     esi = MEM32(0x2D58F4);
@@ -4221,7 +4211,6 @@ loc_00011FC1: ;
     PUSH32(esp, 0x285E70);
     PUSH32(esp, 0x4C);
     PUSH32(esp, 0x00011FCEu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011FCEu callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011FCE: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4235,7 +4224,6 @@ loc_00011FD5: ;
     PUSH32(esp, esi);
     ecx = eax;
     PUSH32(esp, 0x00011FDDu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00101EB0u, sub_00101EB0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00101EB0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011FDDu callee=sub_00101EB0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011FDD: ;
     MEM32(0x2FB020) = eax;
@@ -4249,7 +4237,6 @@ loc_00011FEA: ;
     PUSH32(esp, 0x285E64);
     PUSH32(esp, 0x4C);
     PUSH32(esp, 0x00011FF7u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00011FF7u callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00011FF7: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4263,7 +4250,6 @@ loc_00011FFE: ;
     PUSH32(esp, edi);
     ecx = eax;
     PUSH32(esp, 0x00012006u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00101EB0u, sub_00101EB0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00101EB0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012006u callee=sub_00101EB0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012006: ;
     MEM32(0x2FB024) = eax;
@@ -4287,7 +4273,6 @@ loc_00012013: ;
     MEM32(eax + 0xC) = ebp;
     MEM32(eax + 0x10) = ebp;
     PUSH32(esp, 0x00012042u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012042u callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012042: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4300,7 +4285,6 @@ loc_00012042: ;
 loc_00012049: ;
     ecx = eax;
     PUSH32(esp, 0x00012050u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00011600u, sub_00011600); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00011600 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012050u callee=sub_00011600 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012050: ;
     MEM32(0x2FB028) = eax;
@@ -4314,7 +4298,6 @@ loc_0001205D: ;
     PUSH32(esp, 0x285E3C);
     PUSH32(esp, 0x50);
     PUSH32(esp, 0x0001206Au); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001206Au callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001206A: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4327,7 +4310,6 @@ loc_0001206A: ;
 loc_00012071: ;
     ecx = eax;
     PUSH32(esp, 0x00012078u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00011600u, sub_00011600); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00011600 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012078u callee=sub_00011600 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012078: ;
     MEM32(0x2FB02C) = eax;
@@ -4346,7 +4328,6 @@ loc_00012085: ;
     PUSH32(esp, 0x43800000);
     PUSH32(esp, eax);
     PUSH32(esp, 0x000120ABu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00028950u, sub_00028950); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00028950 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000120ABu callee=sub_00028950 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000120AB: ;
     ecx = MEM32(0x2FB024);
@@ -4358,23 +4339,19 @@ loc_000120AB: ;
     PUSH32(esp, ecx);
     ecx = MEM32(0x2FB02C);
     PUSH32(esp, 0x000120D2u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00028950u, sub_00028950); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00028950 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000120D2u callee=sub_00028950 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000120D2: ;
     PUSH32(esp, 0x000120D7u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00011010u, sub_00011010); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00011010 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000120D7u callee=sub_00011010 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000120D7: ;
     ecx = 0x2FB038;
     PUSH32(esp, 0x000120E1u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0001A920u, sub_0001A920); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0001A920 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000120E1u callee=sub_0001A920 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000120E1: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0x285E2C);
     PUSH32(esp, 0x18);
     PUSH32(esp, 0x000120EEu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000120EEu callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000120EE: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4398,39 +4375,32 @@ loc_00012102: ;
 loc_00012104: ;
     ecx = esi;
     PUSH32(esp, 0x0001210Bu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0006EB20u, sub_0006EB20); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0006EB20 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001210Bu callee=sub_0006EB20 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001210B: ;
     PUSH32(esp, esi);
     PUSH32(esp, 0x11);
     ecx = 0x2FB148;
     PUSH32(esp, 0x00012118u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00012CC0u, sub_00012CC0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00012CC0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012118u callee=sub_00012CC0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012118: ;
     ecx = MEM32(esp + 0x10);
     PUSH32(esp, 0x00012121u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0001A070u, sub_0001A070); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0001A070 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012121u callee=sub_0001A070 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012121: ;
     PUSH32(esp, 0x00012126u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00045100u, sub_00045100); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00045100 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012126u callee=sub_00045100 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012126: ;
     PUSH32(esp, 1);
     PUSH32(esp, 0x0001212Du); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00045160u, sub_00045160); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00045160 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001212Du callee=sub_00045160 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001212D: ;
     ecx = eax;
     PUSH32(esp, 0x00012134u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00044FC0u, sub_00044FC0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00044FC0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012134u callee=sub_00044FC0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012134: ;
     edx = esp + 0x14;
     PUSH32(esp, edx);
     PUSH32(esp, 0x0001213Eu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x001F4EB6u, sub_001F4EB6); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x001F4EB6 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001213Eu callee=sub_001F4EB6 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001213E: ;
     eax = ZX16(MEM16(esp + 0x1C));
@@ -4462,14 +4432,12 @@ loc_0001213E: ;
     _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
     PUSH32(esp, eax);
     PUSH32(esp, 0x00012175u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0002A720u, sub_0002A720); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0002A720 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012175u callee=sub_0002A720 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012175: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0x285E24);
     PUSH32(esp, 8);
     PUSH32(esp, 0x00012182u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012182u callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012182: ;
     _fb = (uint32_t)(0x10) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4482,7 +4450,6 @@ loc_00012182: ;
 loc_00012189: ;
     ecx = eax;
     PUSH32(esp, 0x00012190u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0002BE10u, sub_0002BE10); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0002BE10 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012190u callee=sub_0002BE10 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012190: ;
     ebp = eax;
@@ -4496,21 +4463,18 @@ loc_00012196: ;
     PUSH32(esp, 0x285E18);
     ecx = ebp;
     PUSH32(esp, 0x000121A2u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0002C2A0u, sub_0002C2A0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0002C2A0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000121A2u callee=sub_0002C2A0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000121A2: ;
     PUSH32(esp, ebp);
     PUSH32(esp, 0x13);
     ecx = 0x2FB148;
     PUSH32(esp, 0x000121AFu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00012CC0u, sub_00012CC0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00012CC0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000121AFu callee=sub_00012CC0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000121AF: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0x285E24);
     PUSH32(esp, 8);
     PUSH32(esp, 0x000121BCu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000121BCu callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000121BC: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4523,7 +4487,6 @@ loc_000121BC: ;
 loc_000121C3: ;
     ecx = eax;
     PUSH32(esp, 0x000121CAu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0002BE10u, sub_0002BE10); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0002BE10 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000121CAu callee=sub_0002BE10 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000121CA: ;
     esi = eax;
@@ -4537,30 +4500,25 @@ loc_000121D0: ;
     PUSH32(esp, 0x285E0C);
     ecx = esi;
     PUSH32(esp, 0x000121DCu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0002C2A0u, sub_0002C2A0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0002C2A0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000121DCu callee=sub_0002C2A0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000121DC: ;
     PUSH32(esp, esi);
     PUSH32(esp, 0x14);
     ecx = 0x2FB148;
     PUSH32(esp, 0x000121E9u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00012CC0u, sub_00012CC0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00012CC0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000121E9u callee=sub_00012CC0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000121E9: ;
     ecx = 0x39C0C0;
     PUSH32(esp, 0x000121F3u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000A41B0u, sub_000A41B0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000A41B0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000121F3u callee=sub_000A41B0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000121F3: ;
     PUSH32(esp, 0x000121F8u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x0002A280u, sub_0002A280); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x0002A280 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000121F8u callee=sub_0002A280 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000121F8: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0x285DF4);
     PUSH32(esp, 1);
     PUSH32(esp, 0x00012205u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012205u callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012205: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4573,7 +4531,6 @@ loc_00012205: ;
 loc_0001220C: ;
     ecx = eax;
     PUSH32(esp, 0x00012213u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BD580u, sub_000BD580); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BD580 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012213u callee=sub_000BD580 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012213: ;
     edi = eax;
@@ -4587,7 +4544,6 @@ loc_00012219: ;
     PUSH32(esp, 8);
     PUSH32(esp, 0x48);
     PUSH32(esp, 0x00012222u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BDFB0u, sub_000BDFB0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BDFB0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012222u callee=sub_000BDFB0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012222: ;
     _fb = (uint32_t)(8) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4597,55 +4553,46 @@ loc_00012222: ;
     PUSH32(esp, 0x1D);
     ecx = 0x2FB148;
     PUSH32(esp, 0x00012232u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00012CC0u, sub_00012CC0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00012CC0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012232u callee=sub_00012CC0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012232: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000000u);
     PUSH32(esp, 0x0001223Du); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001223Du callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001223D: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000001u);
     PUSH32(esp, 0x00012248u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012248u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012248: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000002u);
     PUSH32(esp, 0x00012253u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012253u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012253: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000003u);
     PUSH32(esp, 0x0001225Eu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001225Eu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001225E: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000004u);
     PUSH32(esp, 0x00012269u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012269u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012269: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000005u);
     PUSH32(esp, 0x00012274u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012274u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012274: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000006u);
     PUSH32(esp, 0x0001227Fu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001227Fu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001227F: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000007u);
     PUSH32(esp, 0x0001228Au); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001228Au callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001228A: ;
     _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4654,49 +4601,41 @@ loc_0001228A: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000008u);
     PUSH32(esp, 0x00012298u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012298u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012298: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000009u);
     PUSH32(esp, 0x000122A3u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122A3u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122A3: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000000Au);
     PUSH32(esp, 0x000122AEu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122AEu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122AE: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000000Bu);
     PUSH32(esp, 0x000122B9u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122B9u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122B9: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000000Cu);
     PUSH32(esp, 0x000122C4u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122C4u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122C4: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000000Du);
     PUSH32(esp, 0x000122CFu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122CFu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122CF: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000000Eu);
     PUSH32(esp, 0x000122DAu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122DAu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122DA: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000000Fu);
     PUSH32(esp, 0x000122E5u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122E5u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122E5: ;
     _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4705,49 +4644,41 @@ loc_000122E5: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000010u);
     PUSH32(esp, 0x000122F3u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122F3u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122F3: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000011u);
     PUSH32(esp, 0x000122FEu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000122FEu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000122FE: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000012u);
     PUSH32(esp, 0x00012309u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012309u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012309: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000013u);
     PUSH32(esp, 0x00012314u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012314u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012314: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000014u);
     PUSH32(esp, 0x0001231Fu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001231Fu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001231F: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000015u);
     PUSH32(esp, 0x0001232Au); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001232Au callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001232A: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000001Cu);
     PUSH32(esp, 0x00012335u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012335u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012335: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000001Du);
     PUSH32(esp, 0x00012340u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012340u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012340: ;
     _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4756,49 +4687,41 @@ loc_00012340: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000016u);
     PUSH32(esp, 0x0001234Eu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001234Eu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001234E: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000017u);
     PUSH32(esp, 0x00012359u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012359u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012359: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000018u);
     PUSH32(esp, 0x00012364u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012364u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012364: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000019u);
     PUSH32(esp, 0x0001236Fu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001236Fu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001236F: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000001Au);
     PUSH32(esp, 0x0001237Au); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001237Au callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001237A: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000001Bu);
     PUSH32(esp, 0x00012385u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012385u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012385: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000001Eu);
     PUSH32(esp, 0x00012390u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012390u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012390: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000001Fu);
     PUSH32(esp, 0x0001239Bu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001239Bu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001239B: ;
     _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4807,49 +4730,41 @@ loc_0001239B: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000020u);
     PUSH32(esp, 0x000123A9u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000123A9u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000123A9: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000021u);
     PUSH32(esp, 0x000123B4u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000123B4u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000123B4: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000022u);
     PUSH32(esp, 0x000123BFu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000123BFu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000123BF: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000023u);
     PUSH32(esp, 0x000123CAu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000123CAu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000123CA: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000024u);
     PUSH32(esp, 0x000123D5u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000123D5u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000123D5: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000025u);
     PUSH32(esp, 0x000123E0u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000123E0u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000123E0: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000027u);
     PUSH32(esp, 0x000123EBu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000123EBu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000123EB: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000026u);
     PUSH32(esp, 0x000123F6u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000123F6u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000123F6: ;
     _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4858,49 +4773,41 @@ loc_000123F6: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000028u);
     PUSH32(esp, 0x00012404u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012404u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012404: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000029u);
     PUSH32(esp, 0x0001240Fu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001240Fu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001240F: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000002Au);
     PUSH32(esp, 0x0001241Au); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001241Au callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001241A: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000002Bu);
     PUSH32(esp, 0x00012425u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012425u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012425: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000002Cu);
     PUSH32(esp, 0x00012430u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012430u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012430: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000002Du);
     PUSH32(esp, 0x0001243Bu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001243Bu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001243B: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000002Eu);
     PUSH32(esp, 0x00012446u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012446u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012446: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF000002Fu);
     PUSH32(esp, 0x00012451u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012451u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012451: ;
     _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4909,49 +4816,41 @@ loc_00012451: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000030u);
     PUSH32(esp, 0x0001245Fu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001245Fu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001245F: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000031u);
     PUSH32(esp, 0x0001246Au); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001246Au callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001246A: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000032u);
     PUSH32(esp, 0x00012475u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012475u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012475: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000033u);
     PUSH32(esp, 0x00012480u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012480u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012480: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000034u);
     PUSH32(esp, 0x0001248Bu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001248Bu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001248B: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000035u);
     PUSH32(esp, 0x00012496u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012496u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012496: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000036u);
     PUSH32(esp, 0x000124A1u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124A1u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124A1: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000037u);
     PUSH32(esp, 0x000124ACu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124ACu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124AC: ;
     _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -4960,49 +4859,41 @@ loc_000124AC: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF0000038u);
     PUSH32(esp, 0x000124BAu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124BAu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124BA: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000000u);
     PUSH32(esp, 0x000124C5u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124C5u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124C5: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000001u);
     PUSH32(esp, 0x000124D0u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124D0u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124D0: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000002u);
     PUSH32(esp, 0x000124DBu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124DBu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124DB: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000003u);
     PUSH32(esp, 0x000124E6u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124E6u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124E6: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000005u);
     PUSH32(esp, 0x000124F1u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124F1u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124F1: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000006u);
     PUSH32(esp, 0x000124FCu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x000124FCu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_000124FC: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000007u);
     PUSH32(esp, 0x00012507u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012507u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012507: ;
     _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -5011,50 +4902,42 @@ loc_00012507: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000008u);
     PUSH32(esp, 0x00012515u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012515u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012515: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000009u);
     PUSH32(esp, 0x00012520u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012520u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012520: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF100000Au);
     PUSH32(esp, 0x0001252Bu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001252Bu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001252B: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF100000Bu);
     PUSH32(esp, 0x00012536u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012536u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012536: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF100000Cu);
     PUSH32(esp, 0x00012541u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012541u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012541: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF1000004u);
     PUSH32(esp, 0x0001254Cu); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001254Cu callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001254C: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0xF100000Du);
     PUSH32(esp, 0x00012557u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE030u, sub_000BE030); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE030 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012557u callee=sub_000BE030 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012557: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0x285DE4);
     PUSH32(esp, 0x14);
     PUSH32(esp, 0x00012564u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012564u callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012564: ;
     _fb = (uint32_t)(0x44) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -5067,7 +4950,6 @@ loc_00012564: ;
 loc_0001256B: ;
     ecx = eax;
     PUSH32(esp, 0x00012572u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BD7B0u, sub_000BD7B0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BD7B0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012572u callee=sub_000BD7B0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012572: ;
     esi = eax;
@@ -5081,21 +4963,18 @@ loc_00012578: ;
     PUSH32(esp, edi);
     ecx = esi;
     PUSH32(esp, 0x00012580u); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x000BE0F0u, sub_000BE0F0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x000BE0F0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x00012580u callee=sub_000BE0F0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_00012580: ;
     PUSH32(esp, esi);
     PUSH32(esp, 0x1E);
     ecx = 0x2FB148;
     PUSH32(esp, 0x0001258Du); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00012CC0u, sub_00012CC0); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00012CC0 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001258Du callee=sub_00012CC0 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001258D: ;
     PUSH32(esp, ebx);
     PUSH32(esp, 0x285DD8);
     PUSH32(esp, 0x2014);
     PUSH32(esp, 0x0001259Du); recomp_leaf_st_eax(g_eax); recomp_leaf_st_ecx(g_ecx); recomp_leaf_st_edx(g_edx); recomp_leaf_st_ebx(g_ebx); recomp_leaf_st_esi(g_esi); recomp_leaf_st_edi(g_edi); recomp_leaf_st_esp(g_esp); RECOMP_ABI_CALL(0x00029680u, sub_00029680); g_eax = recomp_leaf_ld_eax(); g_ecx = recomp_leaf_ld_ecx(); g_edx = recomp_leaf_ld_edx(); g_ebx = recomp_leaf_ld_ebx(); g_esi = recomp_leaf_ld_esi(); g_edi = recomp_leaf_ld_edi(); g_esp = recomp_leaf_ld_esp(); /* call 0x00029680 */
-    if (!_dbg_ebx_hit && g_ebx != 0) { _dbg_ebx_hit = 1; fprintf(stderr, "  [EBX-CLOBBER] ret=0x0001259Du callee=sub_00029680 ebx=0x%X(%u)\n", g_ebx, g_ebx); fflush(stderr); }
 
 loc_0001259D: ;
     _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
@@ -7744,7 +7623,7 @@ loc_00013319: ;
  * CC: cdecl, 4 params, returns int_or_void
  * Frame: standard_frame
  */
-void sub_00013340(void)
+void sub_00013340_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* prologue saves caller's frame */
@@ -11056,7 +10935,7 @@ loc_00014539: ;
  * CC: cdecl, 1 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_00014540(void)
+void sub_00014540_gen(void)
 {
     RECOMP_PREEMPT();
     uint32_t g_eax = recomp_leaf_ld_eax(); uint32_t g_ecx = recomp_leaf_ld_ecx(); uint32_t g_ebx = recomp_leaf_ld_ebx(); uint32_t g_esi = recomp_leaf_ld_esi(); uint32_t g_edi = recomp_leaf_ld_edi(); uint32_t g_esp = recomp_leaf_ld_esp(); /* registers in locals */
