@@ -606,7 +606,21 @@ void nv2a_hdtex_init(const char *default_root)
             tok = strtok_r(NULL, ";", &psave);
         }
     } else {
-        /* Auto-discover all packs with manifest.ini under root */
+        /* Auto-discover all packs with manifest.ini under root.
+         * Load known base packs in deterministic order first, then any extra
+         * packs, and finally es-zarf if Spanish is active. */
+        static const char *const k_base_order[] = {
+            "hd-textures-high-v1-1-0",
+            "hd-fighters-v1-1-0",
+            "hd-fighter-portraits-v1-0-1",
+            "menu-ui-hd-wide-v1-7-1",
+        };
+        const size_t n_base = sizeof(k_base_order) / sizeof(k_base_order[0]);
+        for (size_t i = 0; i < n_base; i++) {
+            char dir[512];
+            snprintf(dir, sizeof dir, "%s/%s", root, k_base_order[i]);
+            load_manifest(dir);
+        }
         int found_es = 0;
         DIR *d = opendir(root);
         if (d) {
@@ -618,6 +632,15 @@ void nv2a_hdtex_init(const char *default_root)
                     found_es = 1;
                     continue; /* Load language pack last if active */
                 }
+                int is_base = 0;
+                for (size_t i = 0; i < n_base; i++) {
+                    if (strcasecmp(de->d_name, k_base_order[i]) == 0) {
+                        is_base = 1;
+                        break;
+                    }
+                }
+                if (is_base)
+                    continue;
                 char dir[512];
                 snprintf(dir, sizeof dir, "%s/%s", root, de->d_name);
                 load_manifest(dir);
