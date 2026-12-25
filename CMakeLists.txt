@@ -124,7 +124,8 @@ else()
         set_property(SOURCE src/recomp_manual.c APPEND PROPERTY
             COMPILE_OPTIONS "-flto=auto;-fno-strict-aliasing;-fwrapv")
         target_link_options(${PROJECT_NAME} PRIVATE
-            "-flto=${DEFJAM_LTO_JOBS}" "-flto-partition=balanced" ${DEFJAM_GEN_OPT})
+            "-flto=${DEFJAM_LTO_JOBS}" "-flto-partition=balanced" ${DEFJAM_GEN_OPT}
+            "-fno-strict-aliasing" "-fwrapv")
     endif()
     set_source_files_properties(${RECOMP_GEN_SOURCES} PROPERTIES
         COMPILE_OPTIONS "${DEFJAM_GEN_FLAGS}")

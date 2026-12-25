@@ -2943,14 +2943,32 @@ static DWORD kernel_vblank_wait_ms(void)
     return d > 10 ? 10 : (DWORD)d;
 }
 
-static void kernel_vblank_tick(void)
+static int kernel_vblank_enabled(void)
 {
     static int enabled = -1;
-    long long now;
-
     if (enabled < 0)
         enabled = getenv("RECOMP_VBLANK") && strcmp(getenv("RECOMP_VBLANK"), "0");
-    if (!enabled)
+    return enabled;
+}
+
+/* Lock-free check for whether kernel_vblank_tick() actually has a vblank to
+ * deliver right now, so 120 Hz no-DPC KTIMER wakes can skip acquiring the GIL. */
+static int kernel_vblank_is_due(void)
+{
+    uint64_t hw_seq;
+    if (!kernel_vblank_enabled())
+        return 0;
+    hw_seq = xbox_nx_vsync_seq();
+    if (hw_seq)
+        return hw_seq != s_last_hw_vsync_seq;
+    return !s_vb_next_us || vb_now_us() >= s_vb_next_us;
+}
+
+static void kernel_vblank_tick(void)
+{
+    long long now;
+
+    if (!kernel_vblank_enabled())
         return;
 
     now = vb_now_us();
@@ -3330,6 +3348,35 @@ typedef struct {
 static XboxTimer g_timers[XBOX_MAX_TIMERS];
 static CRITICAL_SECTION g_timer_lock;
 static int g_timer_started;
+static long long s_timer_sleep_until_ms = 0;
+
+/* How long the timer thread may sleep before the earliest KeSetTimer /
+ * KeSetTimerEx deadline expires. Without this, EA's 120 Hz multimedia timer
+ * (sub_001ED620 -> 0x3C9684, ~8 ms) overslept up to 10 ms per tick. */
+static void kernel_timers_wait_ms(uint32_t *wait_ms)
+{
+    long long now;
+    int i;
+
+    if (!g_timer_started || *wait_ms == 0)
+        return;
+    now = (long long)GetTickCount64();
+    EnterCriticalSection(&g_timer_lock);
+    for (i = 0; i < XBOX_MAX_TIMERS; i++) {
+        long long d;
+        if (!g_timers[i].timer_va)
+            continue;
+        d = g_timers[i].due_ms - now;
+        if (d <= 0) {
+            *wait_ms = 0;
+            break;
+        }
+        if ((uint64_t)d < (uint64_t)*wait_ms)
+            *wait_ms = (uint32_t)d;
+    }
+    s_timer_sleep_until_ms = (*wait_ms > 0) ? (now + (long long)*wait_ms) : 0;
+    LeaveCriticalSection(&g_timer_lock);
+}
 
 static DWORD WINAPI kernel_timer_thread(LPVOID unused)
 {
@@ -3371,26 +3418,50 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
         int i;
         uint32_t wait_ms = kernel_vblank_wait_ms();
 
-        /* a device interrupt, the next vblank, the PTIMER alarm, or 10 ms */
+        /* a device interrupt, the next vblank, the PTIMER alarm, earliest KeSetTimer, or 10 ms */
         xbox_Nv2aPtimerPoll(&wait_ms, 0);
+        kernel_timers_wait_ms(&wait_ms);
         WaitForSingleObject(xbox_irq_line_event(), wait_ms);
-        /* ISRs and DPCs run at DISPATCH or above: raising takes the dispatch
-         * lock (kernel_hal.c), so none of them runs while a game thread is in
-         * a raised section. */
-        pending_start_flush(0); /* threads whose creator made no further call */
-        xbox_KfRaiseIrql(DISPATCH_LEVEL);
-        xbox_gil_enter();
-        t_gil_nopreempt++;
-        kernel_vblank_tick();  /* the GPU's frame clock */
-        kernel_ptimer_tick();  /* the GPU's alarm: SetTimerCallback */
-        kernel_service_irqs(); /* device interrupts; their DPCs drain below */
-        kernel_drain_dpcs();   /* deferred work, before due timers */
-        t_gil_nopreempt--;
-        xbox_gil_leave();
+        if (g_timer_started) {
+            EnterCriticalSection(&g_timer_lock);
+            s_timer_sleep_until_ms = 0;
+            LeaveCriticalSection(&g_timer_lock);
+        }
+
+        /* Fast-path: only raise IRQL and acquire the guest GIL when there is
+         * actual vblank / PTIMER / device-IRQ / DPC / pending-thread work.
+         * No-DPC KTIMER wakes (e.g. EA's 120 Hz multimedia timer sub_001ED620)
+         * only signal their host shadow event and need zero GIL preemption. */
+        {
+            uint32_t pt_wait = 1;
+            int ptimer_due = (xbox_Nv2aPtimerPoll(&pt_wait, 0), pt_wait == 0);
+            int dpc_queued;
+            dpc_lock();
+            dpc_queued = (g_dpc_head != g_dpc_tail);
+            dpc_unlock();
+            if (g_pending_count || kernel_vblank_is_due() || ptimer_due ||
+                xbox_irq_lines() || dpc_queued) {
+                /* ISRs and DPCs run at DISPATCH or above: raising takes the dispatch
+                 * lock (kernel_hal.c), so none of them runs while a game thread is in
+                 * a raised section. */
+                pending_start_flush(0); /* threads whose creator made no further call */
+                xbox_KfRaiseIrql(DISPATCH_LEVEL);
+                xbox_gil_enter();
+                t_gil_nopreempt++;
+                kernel_vblank_tick();  /* the GPU's frame clock */
+                kernel_ptimer_tick();  /* the GPU's alarm: SetTimerCallback */
+                kernel_service_irqs(); /* device interrupts; their DPCs drain below */
+                kernel_drain_dpcs();   /* deferred work, before due timers */
+                t_gil_nopreempt--;
+                xbox_gil_leave();
+                xbox_KfLowerIrql(PASSIVE_LEVEL);
+            }
+        }
         now = (long long)GetTickCount64();
 
         for (i = 0; i < XBOX_MAX_TIMERS; i++) {
             uint32_t dpc, fired_va;
+            HANDLE ev;
 
             EnterCriticalSection(&g_timer_lock);
             if (!g_timers[i].timer_va || now < g_timers[i].due_ms) {
@@ -3399,27 +3470,31 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
             }
             fired_va = g_timers[i].timer_va;
             dpc = g_timers[i].dpc_va;
-            if (g_timers[i].period_ms > 0)
-                g_timers[i].due_ms = now + g_timers[i].period_ms;
-            else
+            if (g_timers[i].period_ms > 0) {
+                g_timers[i].due_ms += g_timers[i].period_ms;
+                if (now - g_timers[i].due_ms > (long long)g_timers[i].period_ms * 4)
+                    g_timers[i].due_ms = now + g_timers[i].period_ms;
+            } else
                 g_timers[i].timer_va = 0;      /* one-shot, done */
+
+            /* Signal the timer object atomically under g_timer_lock BEFORE
+             * releasing the lock or invoking any DPC, so a concurrent
+             * KeSetTimer / KeSetTimerEx can never interleave ResetEvent()
+             * after SetEvent() and lose a wakeup (deadlocking sub_001F98A2). */
+            ev = ke_shadow_lookup(fired_va);
+            if (ev) {
+                BRIDGE_MEM32(fired_va + 4) = 1;   /* SignalState */
+                SetEvent(ev);
+            }
             LeaveCriticalSection(&g_timer_lock);
 
             /* Outside the lock: the routine can set or cancel timers. */
-            if (dpc)
+            if (dpc) {
+                xbox_KfRaiseIrql(DISPATCH_LEVEL);
                 kernel_run_dpc(dpc, 0, 0);
-
-            /* Wake anyone parked on the timer's shadow event; a timer with no
-             * DPC is just a kernel sleep. */
-            {
-                HANDLE ev = ke_shadow_lookup(fired_va);
-                if (ev) {
-                    SetEvent(ev);
-                    BRIDGE_MEM32(fired_va + 4) = 1;   /* SignalState */
-                }
+                xbox_KfLowerIrql(PASSIVE_LEVEL);
             }
         }
-        xbox_KfLowerIrql(PASSIVE_LEVEL);
     }
 }
 
@@ -3431,6 +3506,8 @@ static void kernel_set_timer(uint32_t timer_va, long long due_100ns,
     int i, free_slot = -1;
     uint32_t was_set = 0;
 
+    int need_wake = 0;
+
     if (!g_timer_started) {
         InitializeCriticalSection(&g_timer_lock);
         g_timer_started = 1;
@@ -3438,23 +3515,39 @@ static void kernel_set_timer(uint32_t timer_va, long long due_100ns,
     }
 
     EnterCriticalSection(&g_timer_lock);
+    /* A freshly set timer starts unsignaled, like the real KeSetTimer.
+     * Reset the shadow event and SignalState INSIDE g_timer_lock BEFORE
+     * arming the slot and BEFORE waking kernel_timer_thread, so an immediate
+     * (delay_ms=0/1) timer can never fire and call SetEvent() before our
+     * ResetEvent() runs. */
+    {
+        HANDLE ev = ke_shadow_lookup(timer_va);
+        if (ev)
+            ResetEvent(ev);
+        if (timer_va)
+            BRIDGE_MEM32(timer_va + 4) = 0;   /* SignalState */
+    }
     for (i = 0; i < XBOX_MAX_TIMERS; i++) {
         if (g_timers[i].timer_va == timer_va) { free_slot = i; was_set = 1; break; }
         if (!g_timers[i].timer_va && free_slot < 0) free_slot = i;
     }
     if (free_slot >= 0) {
+        long long new_due = (long long)GetTickCount64() + delay_ms;
         g_timers[free_slot].timer_va  = timer_va;
         g_timers[free_slot].dpc_va    = dpc_va;
-        g_timers[free_slot].due_ms    = (long long)GetTickCount64() + delay_ms;
+        g_timers[free_slot].due_ms    = new_due;
         g_timers[free_slot].period_ms = period_ms;
+        if (s_timer_sleep_until_ms > 0 && new_due < s_timer_sleep_until_ms)
+            need_wake = 1;
     }
     LeaveCriticalSection(&g_timer_lock);
 
-    /* A freshly set timer starts unsignaled, like the real KeSetTimer. */
-    {
-        HANDLE ev = ke_shadow_lookup(timer_va);
-        if (ev)
-            ResetEvent(ev);
+    /* Wake the timer thread ONLY if it is currently sleeping past new_due
+     * (and strictly AFTER releasing g_timer_lock + ResetEvent). */
+    if (need_wake) {
+        HANDLE irq_ev = xbox_irq_line_event();
+        if (irq_ev)
+            SetEvent(irq_ev);
     }
     g_eax = was_set;
 }

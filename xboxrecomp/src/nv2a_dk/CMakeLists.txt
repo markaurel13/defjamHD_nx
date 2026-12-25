@@ -37,3 +37,6 @@ target_link_libraries(xbox_nv2a_dk
 )
 
 target_compile_features(xbox_nv2a_dk PRIVATE cxx_std_17 c_std_11)
+if(NOT MSVC)
+    target_compile_options(xbox_nv2a_dk PRIVATE -O3)
+endif()

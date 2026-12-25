@@ -34,6 +34,7 @@ typedef struct {
     uint32_t mip_count;
     uint8_t *data;      /* contiguous mip chain, caller frees via nv2a_hdtex_free_image */
     size_t   data_size;
+    void    *alloc_ptr; /* underlying heap block if data is offset into it (zero-copy DDS) */
 } Nv2aHdTexImage;
 
 typedef struct {
@@ -71,6 +72,19 @@ void nv2a_hdtex_hash(uint32_t format, uint32_t visible_w, uint32_t height,
                      const uint8_t *base_bytes, size_t base_size,
                      const uint8_t *palette_bgra, size_t palette_size,
                      uint8_t out_hash[32]);
+
+/* Strided variant: streams row_bytes per row (pitch >= row_bytes) directly into
+ * SHA-256 without allocating a temporary tightly-packed buffer. */
+void nv2a_hdtex_hash_strided(uint32_t format, uint32_t visible_w, uint32_t height,
+                             uint32_t pal_count, uint32_t row_texels,
+                             const uint8_t *base_bytes, uint32_t row_bytes, uint32_t pitch,
+                             const uint8_t *palette_bgra, size_t palette_size,
+                             uint8_t out_hash[32]);
+
+/* O(1) manifest lookup (no disk I/O). Returns immutable path string or NULL. */
+const char *nv2a_hdtex_find_path(const uint8_t hash[32]);
+void nv2a_hdtex_note_hit(const char *path);
+void nv2a_hdtex_note_miss(void);
 
 /* Look up a texture hash in the loaded manifests and decode it (DDS preferred,
  * else PNG). Returns 1 and fills *out on hit, 0 on miss or decode error. */

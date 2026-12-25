@@ -21975,12 +21975,12 @@ loc_000766A3: ;
 }
 
 /**
- * sub_000766B0
+ * sub_000766B0_gen (wrapped by sub_000766B0 in src/recomp_manual.c for SC04 zero-dt guard)
  * Original: 0x000766B0 - 0x0007682C (380 bytes, 108 insns)
  * CC: cdecl, 0 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_000766B0(void)
+void sub_000766B0_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* frameless: caller's frame */

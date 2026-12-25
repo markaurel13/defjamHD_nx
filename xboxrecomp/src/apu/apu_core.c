@@ -492,7 +492,14 @@ static void throttle(MCPXAPUState *d)
             break;
         }
     }
-    d->next_frame_time_us += EP_FRAME_US;
+    {
+        /* Exact 256 / 48000 s = 5333.3333... us (16000 us per 3 blocks) to
+         * eliminate the +62.5 ppm drift of integer 5333 us over long cutscenes. */
+        static unsigned s_ep_frac = 0;
+        d->next_frame_time_us += EP_FRAME_US + (s_ep_frac == 0 ? 1 : 0);
+        if (++s_ep_frac == 3)
+            s_ep_frac = 0;
+    }
 
     d->sleep_acc_us += (int)(qemu_clock_get_us(QEMU_CLOCK_REALTIME) - wait_start_us);
 }

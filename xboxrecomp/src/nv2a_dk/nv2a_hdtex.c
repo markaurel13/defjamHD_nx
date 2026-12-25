@@ -313,6 +313,7 @@ static void load_pack_archive(const char *pack_dir)
     FILE *fp = fopen(apath, "rb");
     if (!fp)
         return;
+    setvbuf(fp, NULL, _IOFBF, 262144);
 
     uint8_t hdr[32];
     if (fread(hdr, 1, sizeof hdr, fp) != sizeof hdr || memcmp(hdr, "HDTEXPK1", 8) != 0) {
@@ -730,6 +731,53 @@ void nv2a_hdtex_hash(uint32_t format, uint32_t visible_w, uint32_t height,
     sha_final(&s, out_hash);
 }
 
+void nv2a_hdtex_hash_strided(uint32_t format, uint32_t visible_w, uint32_t height,
+                             uint32_t pal_count, uint32_t row_texels,
+                             const uint8_t *base_bytes, uint32_t row_bytes, uint32_t pitch,
+                             const uint8_t *palette_bgra, size_t palette_size,
+                             uint8_t out_hash[32])
+{
+    static const uint8_t tag[8] = {'X', 'R', 'T', 'E', 'X', '0', '1', '\0'};
+    uint8_t hdr[20];
+    put_le32(hdr + 0,  format);
+    put_le32(hdr + 4,  visible_w);
+    put_le32(hdr + 8,  height);
+    put_le32(hdr + 12, pal_count);
+    put_le32(hdr + 16, row_texels);
+
+    Sha s;
+    sha_init(&s);
+    sha_update(&s, tag, sizeof tag);
+    sha_update(&s, hdr, sizeof hdr);
+    if (base_bytes && row_bytes && height) {
+        if (!pitch || pitch <= row_bytes) {
+            sha_update(&s, base_bytes, (size_t)row_bytes * height);
+        } else {
+            for (uint32_t y = 0; y < height; y++)
+                sha_update(&s, base_bytes + (size_t)y * pitch, row_bytes);
+        }
+    }
+    if (palette_bgra && palette_size)
+        sha_update(&s, palette_bgra, palette_size);
+    sha_final(&s, out_hash);
+}
+
+const char *nv2a_hdtex_find_path(const uint8_t hash[32])
+{
+    return table_find(hash);
+}
+
+void nv2a_hdtex_note_hit(const char *path)
+{
+    s_hits++;
+    record_pack_hit(path);
+}
+
+void nv2a_hdtex_note_miss(void)
+{
+    s_misses++;
+}
+
 static int parse_dds_mem(uint8_t *buf, size_t buf_size, Nv2aHdTexImage *out)
 {
     if (!buf || buf_size < 128u || memcmp(buf, "DDS ", 4) != 0)
@@ -770,14 +818,13 @@ static int parse_dds_mem(uint8_t *buf, size_t buf_size, Nv2aHdTexImage *out)
     if (buf_size < 128u + total)
         return 0;
 
-    memmove(buf, buf + 128u, total);
-
     out->format = fmt;
     out->width = width;
     out->height = height;
     out->mip_count = mips;
-    out->data = buf;
+    out->data = buf + 128u;
     out->data_size = total;
+    out->alloc_ptr = buf;
     return 1;
 }
 
@@ -824,23 +871,28 @@ static int load_dds_from_archives(const char *full_path, Nv2aHdTexImage *out)
                 return 0;
             }
         } else {
-            uint8_t *comp_buf = (uint8_t *)malloc(e->comp_size);
-            if (!comp_buf) {
-                free(raw_buf);
-                return 0;
+            static __thread uint8_t *t_comp_buf = NULL;
+            static __thread size_t   t_comp_cap = 0;
+            if (e->comp_size > t_comp_cap) {
+                uint8_t *nb = (uint8_t *)realloc(t_comp_buf, e->comp_size);
+                if (!nb) {
+                    free(raw_buf);
+                    return 0;
+                }
+                t_comp_buf = nb;
+                t_comp_cap = e->comp_size;
             }
+            uint8_t *comp_buf = t_comp_buf;
             pthread_mutex_lock(&a->mu);
             int ok = (fseeko(a->fp, (off_t)e->offset, SEEK_SET) == 0 &&
                       fread(comp_buf, 1, e->comp_size, a->fp) == e->comp_size);
             pthread_mutex_unlock(&a->mu);
             if (!ok) {
-                free(comp_buf);
                 free(raw_buf);
                 return 0;
             }
             int dec = LZ4_decompress_safe((const char *)comp_buf, (char *)raw_buf,
                                           (int)e->comp_size, (int)e->raw_size);
-            free(comp_buf);
             if (dec != (int)e->raw_size) {
                 free(raw_buf);
                 return 0;
@@ -1046,6 +1098,6 @@ void nv2a_hdtex_free_image(Nv2aHdTexImage *img)
 {
     if (!img)
         return;
-    free(img->data);
+    free(img->alloc_ptr ? img->alloc_ptr : img->data);
     memset(img, 0, sizeof *img);
 }

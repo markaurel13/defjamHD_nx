@@ -13553,12 +13553,12 @@ loc_00118E10: ;
 }
 
 /**
- * sub_00118E30
+ * sub_00118E30_gen (replaced by ARM64 NEON sub_00118E30 in src/recomp_manual.c)
  * Original: 0x00118E30 - 0x001190E2 (690 bytes, 210 insns)
  * CC: cdecl, 0 params, returns int_or_void
  * Frame: standard_frame
  */
-void sub_00118E30(void)
+void sub_00118E30_gen(void)
 {
     uint32_t ebp = 0;
     ebp = g_ebp;  /* prologue saves caller's frame */

@@ -6416,12 +6416,12 @@ loc_001F28B9: ;
 }
 
 /**
- * sub_001F2983
+ * sub_001F2983_gen (replaced by ARM64 NEON sub_001F2983 in src/recomp_manual.c)
  * Original: 0x001F2983 - 0x001F2A81 (254 bytes, 69 insns)
  * CC: cdecl, 3 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_001F2983(void)
+void sub_001F2983_gen(void)
 {
     RECOMP_PREEMPT();
     uint32_t g_eax = recomp_leaf_ld_eax(); uint32_t g_ecx = recomp_leaf_ld_ecx(); uint32_t g_esp = recomp_leaf_ld_esp(); /* registers in locals */
@@ -6501,12 +6501,12 @@ loc_001F2983: ;
 }
 
 /**
- * sub_001F2A81
+ * sub_001F2A81_gen (replaced by ARM64 NEON sub_001F2A81 in src/recomp_manual.c)
  * Original: 0x001F2A81 - 0x001F2ACC (75 bytes, 21 insns)
  * CC: cdecl, 2 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_001F2A81(void)
+void sub_001F2A81_gen(void)
 {
     RECOMP_PREEMPT();
     uint32_t g_eax = recomp_leaf_ld_eax(); uint32_t g_ecx = recomp_leaf_ld_ecx(); uint32_t g_esp = recomp_leaf_ld_esp(); /* registers in locals */

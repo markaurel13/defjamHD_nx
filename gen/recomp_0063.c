@@ -18725,13 +18725,13 @@ loc_0021B7DB: ;
 }
 
 /**
- * sub_0021B7F0
+ * sub_0021B7F0_gen (replaced by native sub_0021B7F0 in src/recomp_manual.c)
  * Original: 0x0021B7F0 - 0x0021B8C0 (208 bytes, 63 insns)
  * Category: game_render
  * CC: cdecl, 1 params, returns int_or_void
  * Frame: fpo_leaf
  */
-void sub_0021B7F0(void)
+void sub_0021B7F0_gen(void)
 {
     RECOMP_PREEMPT();
     uint32_t g_eax = recomp_leaf_ld_eax(); uint32_t g_ecx = recomp_leaf_ld_ecx(); uint32_t g_edx = recomp_leaf_ld_edx(); uint32_t g_esi = recomp_leaf_ld_esi(); uint32_t g_edi = recomp_leaf_ld_edi(); uint32_t g_esp = recomp_leaf_ld_esp(); /* registers in locals */

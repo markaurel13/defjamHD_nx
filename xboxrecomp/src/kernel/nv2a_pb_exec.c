@@ -839,6 +839,234 @@ static void vp_run(float v[16][4], VpOut *o)
          && isfinite(o->pos[1]) && isfinite(o->pos[3]);
 }
 
+/* Pre-decoded oPos-only VP evaluator for raw_batch() 2D/3D classification.
+ * Caches decoded bitfields once per (prog_gen, prog_start), skips dead
+ * non-oPos output writes (color/texcoords/fog), and fetches only the source
+ * operands actually consumed by mac/ilu. Bit-exact with vp_run() on o->pos. */
+typedef struct {
+    uint8_t mux, reg, neg, sw0, sw1, sw2, sw3;
+} VpFastSrc;
+
+typedef struct {
+    uint8_t   mac, ilu, need_src;
+    uint8_t   vreg, cidx, c_rel;
+    uint8_t   mac_rd, mac_rmask;
+    uint8_t   ilu_rd, ilu_rmask;
+    uint8_t   omask, o_is_ilu, o_is_out, o_addr;
+    VpFastSrc src[3];
+} VpFastInsn;
+
+static VpFastInsn s_vp_fast[VP_SLOTS];
+static uint32_t   s_vp_fast_count = 0;
+static uint32_t   s_vp_fast_gen   = 0;
+static uint32_t   s_vp_fast_start = 0xFFFFFFFFu;
+
+static void vp_fast_prepare(void)
+{
+    uint32_t pg = s_vp.prog_gen ? s_vp.prog_gen : 1u;
+    if (s_vp_fast_gen == pg && s_vp_fast_start == s_vp.prog_start)
+        return;
+    s_vp_fast_gen   = pg;
+    s_vp_fast_start = s_vp.prog_start;
+    s_vp_fast_count = 0;
+
+    uint32_t raw_n = 0;
+    uint32_t last_useful = 0;
+    for (uint32_t pc = s_vp.prog_start; pc < VP_SLOTS; pc++) {
+        const uint32_t *t = s_vp.prog[pc];
+        VpFastInsn ins;
+        memset(&ins, 0, sizeof ins);
+        ins.mac = (uint8_t)vpf(t, 1, 21, 4);
+        ins.ilu = (uint8_t)vpf(t, 1, 25, 3);
+        ins.vreg  = (uint8_t)vpf(t, 1, 9, 4);
+        ins.cidx  = (uint8_t)vpf(t, 1, 13, 8);
+        ins.c_rel = (uint8_t)vpf(t, 3, 1, 1);
+        ins.mac_rd    = (uint8_t)vpf(t, 3, 20, 4);
+        ins.mac_rmask = (uint8_t)vpf(t, 3, 24, 4);
+        ins.ilu_rd    = (uint8_t)(ins.mac ? 1u : vpf(t, 3, 20, 4));
+        ins.ilu_rmask = (uint8_t)vpf(t, 3, 16, 4);
+        ins.omask     = (uint8_t)vpf(t, 3, 12, 4);
+        ins.o_is_ilu  = (uint8_t)vpf(t, 3, 2, 1);
+        ins.o_is_out  = (uint8_t)vpf(t, 3, 11, 1);
+        ins.o_addr    = (uint8_t)vpf(t, 3, 3, 8);
+
+        int writes_temp = (ins.mac == 13u) ||
+                          (ins.mac && ins.mac < 13u && ins.mac_rd < 13u && ins.mac_rmask) ||
+                          (ins.ilu && ins.ilu_rd < 13u && ins.ilu_rmask);
+        int writes_opos = (ins.omask && ins.o_is_out && ins.o_addr == 0u) ||
+                          (ins.mac && ins.mac < 13u && ins.mac_rd == 12u && ins.mac_rmask) ||
+                          (ins.ilu && ins.ilu_rd == 12u && ins.ilu_rmask);
+        int writes_const = (ins.omask && !ins.o_is_out);
+        int is_final = (int)vpf(t, 3, 0, 1);
+
+        if (writes_temp || writes_opos || writes_const) {
+            uint8_t ns = 0;
+            if (ins.mac == 1u || ins.mac == 13u)      ns |= 1u;
+            else if (ins.mac == 3u)                   ns |= 5u;
+            else if (ins.mac == 4u)                   ns |= 7u;
+            else if (ins.mac >= 2u && ins.mac <= 12u) ns |= 3u;
+            if (ins.ilu >= 1u && ins.ilu <= 7u)       ns |= 4u;
+            ins.need_src = ns;
+
+            uint32_t sw;
+            ins.src[0].mux = (uint8_t)vpf(t, 2, 26, 2);
+            ins.src[0].reg = (uint8_t)vpf(t, 2, 28, 4);
+            ins.src[0].neg = (uint8_t)vpf(t, 1, 8, 1);
+            sw = vpf(t, 1, 0, 8);
+            ins.src[0].sw0 = (uint8_t)((sw >> 6) & 3u);
+            ins.src[0].sw1 = (uint8_t)((sw >> 4) & 3u);
+            ins.src[0].sw2 = (uint8_t)((sw >> 2) & 3u);
+            ins.src[0].sw3 = (uint8_t)(sw & 3u);
+
+            ins.src[1].mux = (uint8_t)vpf(t, 2, 11, 2);
+            ins.src[1].reg = (uint8_t)vpf(t, 2, 13, 4);
+            ins.src[1].neg = (uint8_t)vpf(t, 2, 25, 1);
+            sw = vpf(t, 2, 17, 8);
+            ins.src[1].sw0 = (uint8_t)((sw >> 6) & 3u);
+            ins.src[1].sw1 = (uint8_t)((sw >> 4) & 3u);
+            ins.src[1].sw2 = (uint8_t)((sw >> 2) & 3u);
+            ins.src[1].sw3 = (uint8_t)(sw & 3u);
+
+            ins.src[2].mux = (uint8_t)vpf(t, 3, 28, 2);
+            ins.src[2].reg = (uint8_t)((vpf(t, 2, 0, 2) << 2) | vpf(t, 3, 30, 2));
+            ins.src[2].neg = (uint8_t)vpf(t, 2, 10, 1);
+            sw = vpf(t, 2, 2, 8);
+            ins.src[2].sw0 = (uint8_t)((sw >> 6) & 3u);
+            ins.src[2].sw1 = (uint8_t)((sw >> 4) & 3u);
+            ins.src[2].sw2 = (uint8_t)((sw >> 2) & 3u);
+            ins.src[2].sw3 = (uint8_t)(sw & 3u);
+
+            s_vp_fast[raw_n++] = ins;
+            if (writes_opos || writes_const)
+                last_useful = raw_n;
+        }
+        if (is_final)
+            break;
+    }
+    s_vp_fast_count = last_useful;
+}
+
+static inline void vp_fast_src(const VpFastInsn *ins, int which, float r[13][4],
+                               float v[16][4], int a0, float out[4])
+{
+    static const float zero[4] = {0};
+    const VpFastSrc *fs = &ins->src[which];
+    const float *s = zero;
+    if (fs->mux == 1u) {
+        if (fs->reg < 13u) s = r[fs->reg];
+    } else if (fs->mux == 2u) {
+        s = v[ins->vreg];
+    } else if (fs->mux == 3u) {
+        int ci = (int)ins->cidx + (ins->c_rel ? a0 : 0);
+        if (ci >= 0 && ci < VP_CONSTS) s = s_vp.c[ci];
+    }
+    if (fs->neg) {
+        out[0] = -s[fs->sw0]; out[1] = -s[fs->sw1];
+        out[2] = -s[fs->sw2]; out[3] = -s[fs->sw3];
+    } else {
+        out[0] = s[fs->sw0]; out[1] = s[fs->sw1];
+        out[2] = s[fs->sw2]; out[3] = s[fs->sw3];
+    }
+}
+
+static void vp_run_pos_only(float v[16][4], VpOut *o)
+{
+    float r[13][4];
+    int a0 = 0;
+
+    vp_fast_prepare();
+    memset(r, 0, sizeof r);
+
+    for (uint32_t k = 0; k < s_vp_fast_count; k++) {
+        const VpFastInsn *ins = &s_vp_fast[k];
+        float A[4] = {0}, B[4] = {0}, C[4] = {0}, m[4] = {0}, l[4] = {0};
+        if (ins->need_src & 1u) vp_fast_src(ins, 0, r, v, a0, A);
+        if (ins->need_src & 2u) vp_fast_src(ins, 1, r, v, a0, B);
+        if (ins->need_src & 4u) vp_fast_src(ins, 2, r, v, a0, C);
+
+        switch (ins->mac) {
+        case 1: m[0]=A[0]; m[1]=A[1]; m[2]=A[2]; m[3]=A[3]; break;
+        case 2: m[0]=A[0]*B[0]; m[1]=A[1]*B[1]; m[2]=A[2]*B[2]; m[3]=A[3]*B[3]; break;
+        case 3: m[0]=A[0]+C[0]; m[1]=A[1]+C[1]; m[2]=A[2]+C[2]; m[3]=A[3]+C[3]; break;
+        case 4: m[0]=A[0]*B[0]+C[0]; m[1]=A[1]*B[1]+C[1]; m[2]=A[2]*B[2]+C[2]; m[3]=A[3]*B[3]+C[3]; break;
+        case 5: vp_splat(m, A[0]*B[0] + A[1]*B[1] + A[2]*B[2]); break;
+        case 6: vp_splat(m, A[0]*B[0] + A[1]*B[1] + A[2]*B[2] + B[3]); break;
+        case 7: vp_splat(m, A[0]*B[0] + A[1]*B[1] + A[2]*B[2] + A[3]*B[3]); break;
+        case 8: m[0]=1.0f; m[1]=A[1]*B[1]; m[2]=A[2]; m[3]=B[3]; break;
+        case 9: for (int i = 0; i < 4; i++) m[i] = A[i] < B[i] ? A[i] : B[i]; break;
+        case 10: for (int i = 0; i < 4; i++) m[i] = A[i] > B[i] ? A[i] : B[i]; break;
+        case 11: for (int i = 0; i < 4; i++) m[i] = A[i] < B[i] ? 1.0f : 0.0f; break;
+        case 12: for (int i = 0; i < 4; i++) m[i] = A[i] >= B[i] ? 1.0f : 0.0f; break;
+        }
+
+        if (ins->ilu) {
+            float x = C[0];
+            switch (ins->ilu) {
+            case 1: l[0]=C[0]; l[1]=C[1]; l[2]=C[2]; l[3]=C[3]; break;
+            case 2: vp_splat(l, x != 0.0f ? 1.0f / x : 1.884467e+19f); break;
+            case 3: {
+                float y = x != 0.0f ? 1.0f / x : 1.884467e+19f;
+                float a = fabsf(y);
+                if (a < 5.42101e-20f) a = 5.42101e-20f;
+                if (a > 1.884467e+19f) a = 1.884467e+19f;
+                vp_splat(l, y < 0.0f ? -a : a);
+                break;
+            }
+            case 4: vp_splat(l, x != 0.0f ? 1.0f / sqrtf(fabsf(x)) : 1.884467e+19f); break;
+            case 5: {
+                float f = floorf(x);
+                l[0] = exp2f(f); l[1] = x - f; l[2] = exp2f(x); l[3] = 1.0f;
+                break;
+            }
+            case 6: {
+                float a = fabsf(x);
+                if (a == 0.0f) {
+                    l[0] = l[2] = -1.884467e+19f; l[1] = 1.0f;
+                } else {
+                    float e = floorf(log2f(a));
+                    l[0] = e; l[1] = a / exp2f(e); l[2] = log2f(a);
+                }
+                l[3] = 1.0f;
+                break;
+            }
+            case 7: {
+                float lx = C[0] > 0.0f ? C[0] : 0.0f, ly = C[1] > 0.0f ? C[1] : 0.0f;
+                float w = C[3];
+                if (w < -127.996f) w = -127.996f;
+                if (w > 127.996f) w = 127.996f;
+                l[0] = 1.0f; l[1] = lx;
+                l[2] = (lx > 0.0f && ly > 0.0f) ? exp2f(w * log2f(ly)) : 0.0f;
+                l[3] = 1.0f;
+                break;
+            }
+            }
+        }
+
+        if (ins->mac == 13u)
+            a0 = (int)floorf(A[0] + 0.001f);
+        else if (ins->mac && ins->mac_rd < 13u && ins->mac_rmask)
+            vp_write(r[ins->mac_rd], ins->mac_rmask, m);
+        if (ins->ilu && ins->ilu_rd < 13u && ins->ilu_rmask)
+            vp_write(r[ins->ilu_rd], ins->ilu_rmask, l);
+        if (ins->omask) {
+            const float *src = ins->o_is_ilu ? l : m;
+            if (ins->o_is_out) {
+                if (ins->o_addr == 0u)
+                    vp_write(r[12], ins->omask, src);
+            } else {
+                int ci = (int)ins->o_addr + (ins->c_rel ? a0 : 0);
+                if (ci >= 0 && ci < VP_CONSTS) {
+                    vp_write(s_vp.c[ci], ins->omask, src);
+                    s_vp.const_gen++;
+                }
+            }
+        }
+    }
+    memcpy(o->pos, r[12], sizeof o->pos);
+    o->ok = fabsf(o->pos[3]) > 1e-6f && isfinite(o->pos[0])
+         && isfinite(o->pos[1]) && isfinite(o->pos[3]);
+}
+
 static const VpOut *vp_vertex(uint32_t index)
 {
     static VpOut uncached;
@@ -3506,8 +3734,14 @@ static void raw_batch(void)
             }
         }
     }
-    for (i = 0; i < s_gpu.idx_count; i++)
-        s_raw_idx[i] = s_gpu.idx[i] - lo;
+    const uint32_t *idx_ptr;
+    if (lo == 0u) {
+        idx_ptr = s_gpu.idx;
+    } else {
+        for (i = 0; i < s_gpu.idx_count; i++)
+            s_raw_idx[i] = s_gpu.idx[i] - lo;
+        idx_ptr = s_raw_idx;
+    }
 #ifdef __SWITCH__
     uint64_t _pb1;
     __asm__ __volatile__("mrs %0, cntpct_el0" : "=r"(_pb1));
@@ -3518,7 +3752,7 @@ static void raw_batch(void)
     rb.vertex_count = nv;
     rb.attr_present = present;
     rb.attrs = s_raw_attrs;
-    rb.indices = s_raw_idx;
+    rb.indices = idx_ptr;
     rb.index_count = s_gpu.idx_count;
     rb.regs = s_reg;
     rb.vp_program = (const uint32_t (*)[4])s_vp.prog;
@@ -3562,12 +3796,38 @@ static void raw_batch(void)
 #ifdef __SWITCH__
                 s_pb_vpruns++;
 #endif
-                vp_run((float (*)[4])(s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4), &o);
+                if (direct) {
+                    float vtmp[16][4];
+                    uint16_t pm = present;
+                    memcpy(vtmp, s_gpu.attr_const, sizeof vtmp);
+                    while (pm) {
+                        uint32_t ak = (uint32_t)__builtin_ctz(pm);
+                        pm &= (uint16_t)(pm - 1u);
+                        if (direct & (1u << ak))
+                            fetch_attr(&s_gpu.attr[ak], lo + i, vtmp[ak]);
+                        else
+                            memcpy(vtmp[ak], s_raw_attrs + ((size_t)i * NV2A_RAW_ATTRS + ak) * 4u, 16);
+                    }
+                    vp_run_pos_only(vtmp, &o);
+                } else {
+                    vp_run_pos_only((float (*)[4])(s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4), &o);
+                }
                 if (!o.ok) { is_2d = 0; break; }
                 px = o.pos[0]; py = o.pos[1]; pz = o.pos[2]; pw = o.pos[3];
             } else {
-                const float *v = s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4;
-                px = v[0]; py = v[1]; pz = v[2]; pw = v[3];
+                if (direct) {
+                    float ptmp[4];
+                    if (direct & 1u)
+                        fetch_attr(&s_gpu.attr[0], lo + i, ptmp);
+                    else if (present & 1u)
+                        memcpy(ptmp, s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4u, 16);
+                    else
+                        memcpy(ptmp, s_gpu.attr_const[0], 16);
+                    px = ptmp[0]; py = ptmp[1]; pz = ptmp[2]; pw = ptmp[3];
+                } else {
+                    const float *v = s_raw_attrs + (size_t)i * NV2A_RAW_ATTRS * 4;
+                    px = v[0]; py = v[1]; pz = v[2]; pw = v[3];
+                }
             }
             if (fabsf(pw - 1.0f) > 0.01f) { is_2d = 0; break; }
             if (i == 0) {

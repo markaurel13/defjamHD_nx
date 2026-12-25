@@ -27,6 +27,14 @@
 #ifdef __SWITCH__
 #include <switch/kernel/svc.h>
 #endif
+#ifdef __aarch64__
+#include <arm_neon.h>
+#endif
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 /* The generated register model (g_eax/g_esp are thread-local there) and the
  * XBOX_PTR/MEM32 accessors; the register names below are its macros. */
@@ -651,44 +659,377 @@ void sub_00267B3D(void)
  *       g_eax = result;
  *   }
  */
-recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
+/* ── Cinema renderer SC04 zero-step guard (0x000766B0, upstream PR #164) ──
+ *
+ * The retail cinema renderer substitutes 1/30 s when an SC04 shot has less
+ * than 1/120 s pending (0x0029D24C = 0x3C088889). On host presentation a
+ * rendered frame can run with zero simulation steps, inventing 33.33 ms of
+ * video time while audio stays on real time. Suppress only the exact zero-
+ * delta case for active unpaused "sc04" shots; preserve positive deltas, all
+ * other scenes, and the original body's housekeeping/cleanup. */
+extern void sub_000766B0_gen(void);
+
+#define CINEMA_MIN_DELTA_VA 0x0029D24Cu
+#define CINEMA_RETAIL_MIN   0x3C088889u
+#define CINEMA_SHOT_STRIDE  0xCCu
+
+#ifdef _WIN32
+static INIT_ONCE s_cinema_lock_once = INIT_ONCE_STATIC_INIT;
+static CRITICAL_SECTION s_cinema_lock;
+static BOOL CALLBACK cinema_lock_init(PINIT_ONCE o, PVOID p, PVOID *c)
 {
-    static struct { uint32_t target, ret, esp, fs; } s_ring[24];
-    static int s_idx = 0;
-    static int s_seen_init = 0;
-    static int s_dumped = 0;
-    if (g_xbox_mem_offset) {
-        uint32_t v = MEM32(0x4004u);
-        uint32_t ret = g_esp ? MEM32(g_esp) : 0;
-        if (!s_seen_init && v == 0x00770094u)
-            s_seen_init = 1;
-        s_ring[s_idx % 24].target = xbox_va;
-        s_ring[s_idx % 24].ret    = ret;
-        s_ring[s_idx % 24].esp    = g_esp;
-        s_ring[s_idx % 24].fs     = g_fs_base;
-        s_idx++;
-        if (s_seen_init && !s_dumped && v != 0x00770094u) {
-            int i;
-            uint32_t lo = 0x4000u, hi = 0x4000u;
-            s_dumped = 1;
-            while (lo > 0 && MEM32(lo - 4u) == 0) lo -= 4u;
-            while (hi < 0xFFFCu && MEM32(hi + 4u) == 0) hi += 4u;
-            fprintf(stderr, "  [ICALL-TIB] 0x4004 changed -> 0x%08X at target=0x%08X ret=0x%08X esp=0x%08X fs=0x%08X\n",
-                    v, xbox_va, ret, g_esp, g_fs_base);
-            fprintf(stderr, "  [ICALL-TIB] zeroed span around 0x4000: 0x%08X..0x%08X (len=0x%X)\n",
-                    lo, hi + 4u, (hi + 4u) - lo);
-            fprintf(stderr, "  [ICALL-TIB] mem[0000..000C]: %08X %08X %08X %08X\n",
-                    MEM32(0x0u), MEM32(0x4u), MEM32(0x8u), MEM32(0xCu));
-            fprintf(stderr, "  [ICALL-TIB] last 24 icalls (oldest first):\n");
-            for (i = 0; i < 24; i++) {
-                int k = (s_idx + i) % 24;
-                fprintf(stderr, "    tgt=0x%08X ret=0x%08X esp=0x%08X fs=0x%08X\n",
-                        s_ring[k].target, s_ring[k].ret, s_ring[k].esp, s_ring[k].fs);
+    (void)o; (void)p; (void)c;
+    InitializeCriticalSection(&s_cinema_lock);
+    return TRUE;
+}
+static void cinema_lock(void)
+{
+    InitOnceExecuteOnce(&s_cinema_lock_once, cinema_lock_init, NULL, NULL);
+    EnterCriticalSection(&s_cinema_lock);
+}
+static void cinema_unlock(void) { LeaveCriticalSection(&s_cinema_lock); }
+#else
+static pthread_once_t s_cinema_lock_once = PTHREAD_ONCE_INIT;
+static pthread_mutex_t s_cinema_lock;
+static void cinema_lock_init(void)
+{
+    pthread_mutexattr_t attr;
+    pthread_mutexattr_init(&attr);
+    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&s_cinema_lock, &attr);
+    pthread_mutexattr_destroy(&attr);
+}
+static void cinema_lock(void)
+{
+    pthread_once(&s_cinema_lock_once, cinema_lock_init);
+    pthread_mutex_lock(&s_cinema_lock);
+}
+static void cinema_unlock(void) { pthread_mutex_unlock(&s_cinema_lock); }
+#endif
+
+static int sc04_fix_enabled(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *v = getenv("RECOMP_SC04_ZERO_DT_FIX");
+        on = (!v || *v != '0') ? 1 : 0;
+    }
+    return on;
+}
+
+static int is_sc04_zero_delta(uint32_t player)
+{
+    uint32_t shots, idx, cnt;
+    if (!player || !(MEM8(player) & 1u) || MEM8(player + 0x984u))
+        return 0;
+    if ((MEM32(player + 0x764u) & 0x7FFFFFFFu) != 0u)
+        return 0;
+    shots = MEM32(player + 0xC4u);
+    idx   = MEM32(player + 0xCCu);
+    cnt   = MEM32(player + 0xC8u);
+    return shots && idx < cnt &&
+           MEM32(shots + idx * CINEMA_SHOT_STRIDE) == 0x34306373u; /* "sc04" */
+}
+
+void sub_000766B0(void)
+{
+    static unsigned s_managed_depth = 0;
+    uint32_t player = g_ecx;
+    uint32_t saved;
+    int known, suppress;
+
+    if (!sc04_fix_enabled()) {
+        sub_000766B0_gen();
+        return;
+    }
+
+    cinema_lock();
+    saved = MEM32(CINEMA_MIN_DELTA_VA);
+    known = (saved == CINEMA_RETAIL_MIN || (s_managed_depth > 0 && saved == 0u));
+    suppress = known && is_sc04_zero_delta(player);
+    if (suppress) {
+        MEM32(CINEMA_MIN_DELTA_VA) = 0u;
+        s_managed_depth++;
+    } else if (s_managed_depth > 0 && saved == 0u) {
+        MEM32(CINEMA_MIN_DELTA_VA) = CINEMA_RETAIL_MIN;
+    }
+    sub_000766B0_gen();
+    if (suppress)
+        s_managed_depth--;
+    if (known)
+        MEM32(CINEMA_MIN_DELTA_VA) = saved;
+    cinema_unlock();
+}
+
+/* ── Hot 2v2 CPU overrides (proven by LTO prof.bin: 23.5% of game:0 CPU) ──
+ *
+ * 1. sub_001F2983 (8.56%): D3DXMatrixMultiply(dst, a, b), stdcall ret 12.
+ * 2. sub_001F2A81        : D3DXMatrixTranspose(dst, src), stdcall ret 8.
+ * 3. sub_00118E30 (11.23%): 3-bone skinning 4x3 matrix blender -> 0x3A6210 + sub_00119910.
+ * 4. sub_0021B7F0 (3.67%): D3D8 SetVertexShaderConstant pushbuffer writer.
+ *
+ * All four avoid volatile guest-RAM scalar traffic and SSE/MMX struct copies
+ * while preserving bit-exact IEEE-754 mul+add order (no FMA rounding drift)
+ * and exact x86 calling-convention / register-preservation semantics. */
+
+void sub_001F2983(void)
+{
+    uint32_t dst_va = MEM32(esp + 4);
+    uint32_t a_va   = MEM32(esp + 8);
+    uint32_t b_va   = MEM32(esp + 12);
+    const float *a  = (const float *)XBOX_PTR(a_va);
+    const float *b  = (const float *)XBOX_PTR(b_va);
+    float *dst      = (float *)XBOX_PTR(dst_va);
+
+#ifdef __aarch64__
+    /* Load all inputs before writing dst (safe when dst aliases a or b). */
+    float32x4_t b0 = vld1q_f32(b + 0);
+    float32x4_t b1 = vld1q_f32(b + 4);
+    float32x4_t b2 = vld1q_f32(b + 8);
+    float32x4_t b3 = vld1q_f32(b + 12);
+    float32x4_t a0 = vld1q_f32(a + 0);
+    float32x4_t a1 = vld1q_f32(a + 4);
+    float32x4_t a2 = vld1q_f32(a + 8);
+    float32x4_t a3 = vld1q_f32(a + 12);
+
+    float32x4_t r0 = vaddq_f32(vaddq_f32(vaddq_f32(vmulq_laneq_f32(b0, a0, 0),
+                                                    vmulq_laneq_f32(b1, a0, 1)),
+                                         vmulq_laneq_f32(b2, a0, 2)),
+                               vmulq_laneq_f32(b3, a0, 3));
+    float32x4_t r1 = vaddq_f32(vaddq_f32(vaddq_f32(vmulq_laneq_f32(b0, a1, 0),
+                                                    vmulq_laneq_f32(b1, a1, 1)),
+                                         vmulq_laneq_f32(b2, a1, 2)),
+                               vmulq_laneq_f32(b3, a1, 3));
+    float32x4_t r2 = vaddq_f32(vaddq_f32(vaddq_f32(vmulq_laneq_f32(b0, a2, 0),
+                                                    vmulq_laneq_f32(b1, a2, 1)),
+                                         vmulq_laneq_f32(b2, a2, 2)),
+                               vmulq_laneq_f32(b3, a2, 3));
+    float32x4_t r3 = vaddq_f32(vaddq_f32(vaddq_f32(vmulq_laneq_f32(b0, a3, 0),
+                                                    vmulq_laneq_f32(b1, a3, 1)),
+                                         vmulq_laneq_f32(b2, a3, 2)),
+                               vmulq_laneq_f32(b3, a3, 3));
+
+    vst1q_f32(dst + 0,  r0);
+    vst1q_f32(dst + 4,  r1);
+    vst1q_f32(dst + 8,  r2);
+    vst1q_f32(dst + 12, r3);
+#else
+    float out[16];
+    for (int i = 0; i < 4; i++) {
+        float x = a[i * 4 + 0], y = a[i * 4 + 1], z = a[i * 4 + 2], w = a[i * 4 + 3];
+        for (int j = 0; j < 4; j++)
+            out[i * 4 + j] = ((x * b[j] + y * b[4 + j]) + z * b[8 + j]) + w * b[12 + j];
+    }
+    memcpy(dst, out, sizeof(out));
+#endif
+    eax = dst_va;
+    ecx = dst_va;
+    esp += 16; /* stdcall ret 12 */
+}
+
+void sub_001F2A81(void)
+{
+    uint32_t dst_va = MEM32(esp + 4);
+    uint32_t src_va = MEM32(esp + 8);
+    const float *src = (const float *)XBOX_PTR(src_va);
+    float *dst       = (float *)XBOX_PTR(dst_va);
+
+#ifdef __aarch64__
+    float32x4_t r0 = vld1q_f32(src + 0);
+    float32x4_t r1 = vld1q_f32(src + 4);
+    float32x4_t r2 = vld1q_f32(src + 8);
+    float32x4_t r3 = vld1q_f32(src + 12);
+    float32x4_t t0 = vtrn1q_f32(r0, r1);
+    float32x4_t t1 = vtrn2q_f32(r0, r1);
+    float32x4_t t2 = vtrn1q_f32(r2, r3);
+    float32x4_t t3 = vtrn2q_f32(r2, r3);
+    vst1q_f32(dst + 0,  vcombine_f32(vget_low_f32(t0),  vget_low_f32(t2)));
+    vst1q_f32(dst + 4,  vcombine_f32(vget_low_f32(t1),  vget_low_f32(t3)));
+    vst1q_f32(dst + 8,  vcombine_f32(vget_high_f32(t0), vget_high_f32(t2)));
+    vst1q_f32(dst + 12, vcombine_f32(vget_high_f32(t1), vget_high_f32(t3)));
+#else
+    float out[16];
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++)
+            out[j * 4 + i] = src[i * 4 + j];
+    memcpy(dst, out, sizeof(out));
+#endif
+    eax = dst_va;
+    ecx = src_va;
+    esp += 12; /* stdcall ret 8 */
+}
+
+static void blend_bone_matrices(uint32_t weights_va, uint32_t bones_va,
+                                uint32_t dst_va, int32_t count)
+{
+    const uint8_t *wptr  = (const uint8_t *)XBOX_PTR(weights_va);
+    const uint8_t *bbase = (const uint8_t *)XBOX_PTR(bones_va);
+    float *out           = (float *)XBOX_PTR(dst_va);
+#ifdef __aarch64__
+    float32x4_t row3 = vld1q_f32((const float *)XBOX_PTR(0x2E56E0u));
+#else
+    float row3[4];
+    memcpy(row3, (const void *)XBOX_PTR(0x2E56E0u), sizeof(row3));
+#endif
+
+    for (int32_t i = 0; i < count; i++, wptr += 16, out += 16) {
+        float w0, w1, w2, bf;
+        uint32_t w1_bits, w2_bits;
+        memcpy(&w0, wptr + 0,  4);
+        memcpy(&w1, wptr + 4,  4);
+        memcpy(&w2, wptr + 8,  4);
+        memcpy(&bf, wptr + 12, 4);
+        memcpy(&w1_bits, wptr + 4, 4);
+        memcpy(&w2_bits, wptr + 8, 4);
+
+        uint32_t packed = (uint32_t)(int32_t)bf;
+        uint32_t b0 = (packed >> 24) & 0xFFu;
+        const float *m0 = (const float *)(bbase + (b0 << 6));
+
+#ifdef __aarch64__
+        float32x4_t r0 = vmulq_n_f32(vld1q_f32(m0 + 0), w0);
+        float32x4_t r1 = vmulq_n_f32(vld1q_f32(m0 + 4), w0);
+        float32x4_t r2 = vmulq_n_f32(vld1q_f32(m0 + 8), w0);
+
+        if (w1_bits != 0u) {
+            uint32_t b1 = (packed >> 16) & 0xFFu;
+            const float *m1 = (const float *)(bbase + (b1 << 6));
+            r0 = vaddq_f32(r0, vmulq_n_f32(vld1q_f32(m1 + 0), w1));
+            r1 = vaddq_f32(r1, vmulq_n_f32(vld1q_f32(m1 + 4), w1));
+            r2 = vaddq_f32(r2, vmulq_n_f32(vld1q_f32(m1 + 8), w1));
+
+            if (w2_bits != 0u) {
+                uint32_t b2 = (packed >> 8) & 0xFFu;
+                const float *m2 = (const float *)(bbase + (b2 << 6));
+                r0 = vaddq_f32(r0, vmulq_n_f32(vld1q_f32(m2 + 0), w2));
+                r1 = vaddq_f32(r1, vmulq_n_f32(vld1q_f32(m2 + 4), w2));
+                r2 = vaddq_f32(r2, vmulq_n_f32(vld1q_f32(m2 + 8), w2));
             }
-            fflush(stderr);
+        }
+        vst1q_f32(out + 0,  r0);
+        vst1q_f32(out + 4,  r1);
+        vst1q_f32(out + 8,  r2);
+        vst1q_f32(out + 12, row3);
+#else
+        float r[12];
+        for (int k = 0; k < 12; k++) r[k] = m0[k] * w0;
+        if (w1_bits != 0u) {
+            uint32_t b1 = (packed >> 16) & 0xFFu;
+            const float *m1 = (const float *)(bbase + (b1 << 6));
+            for (int k = 0; k < 12; k++) r[k] += m1[k] * w1;
+            if (w2_bits != 0u) {
+                uint32_t b2 = (packed >> 8) & 0xFFu;
+                const float *m2 = (const float *)(bbase + (b2 << 6));
+                for (int k = 0; k < 12; k++) r[k] += m2[k] * w2;
+            }
+        }
+        memcpy(out, r, sizeof(r));
+        memcpy(out + 12, row3, sizeof(row3));
+#endif
+    }
+}
+
+void sub_00118E30(void)
+{
+    uint32_t weights_va = MEM32(esp + 4);
+    int32_t  max_count  = (int32_t)MEM32(esp + 8);
+    uint32_t reg_base1  = MEM32(esp + 12);
+    int32_t  reg_count1 = (int32_t)MEM32(esp + 16);
+    uint32_t reg_base2  = MEM32(esp + 20);
+    int32_t  reg_count2 = (int32_t)MEM32(esp + 24);
+    uint32_t bones_va   = MEM32(esp + 28);
+
+    int32_t n1 = (reg_count1 + ((reg_count1 >> 31) & 3)) >> 2;
+    int32_t n2 = (reg_count2 + ((reg_count2 >> 31) & 3)) >> 2;
+
+    if (n1 >= max_count) {
+        n1 = max_count;
+        n2 = 0;
+    } else if (n1 + n2 >= max_count) {
+        n2 = max_count - n1;
+    }
+
+    if (n1 > 0)
+        blend_bone_matrices(weights_va, bones_va, 0x3A6210u, n1);
+
+    /* Batch 1 always calls sub_00119910 (even when n1 <= 0, matching loc_00118E79). */
+    PUSH32(esp, (uint32_t)reg_count1);
+    PUSH32(esp, 0x3A6210u);
+    PUSH32(esp, reg_base1);
+    PUSH32(esp, 0x00118FA3u);
+    sub_00119910();
+    esp += 12;
+
+    if (n2 > 0) {
+        uint32_t dst2 = 0x3A6210u + ((uint32_t)n1 << 6);
+        blend_bone_matrices(weights_va + ((uint32_t)n1 << 4), bones_va, dst2, n2);
+
+        PUSH32(esp, (uint32_t)reg_count2);
+        PUSH32(esp, dst2);
+        PUSH32(esp, reg_base2);
+        PUSH32(esp, 0x001190D8u);
+        sub_00119910();
+        esp += 12;
+    }
+
+    esp += 4; /* cdecl ret */
+}
+
+static inline uint32_t call_0021EF00_pb_flush(void)
+{
+    PUSH32(esp, 0x0021B8ABu);
+    sub_0021EF00();
+    return eax;
+}
+
+void sub_0021B7F0(void)
+{
+    uint32_t reg_idx = ecx;
+    uint32_t src     = edx;
+    uint32_t cnt     = MEM32(esp + 4);
+    uint32_t pb      = MEM32(0x234770u);
+
+    if (pb >= MEM32(0x234774u))
+        pb = call_0021EF00_pb_flush();
+
+    *(uint32_t *)XBOX_PTR(pb)     = 0x41EA4u;
+    *(uint32_t *)XBOX_PTR(pb + 4) = reg_idx;
+    pb += 8;
+
+    if (cnt < 16u) {
+        *(uint32_t *)XBOX_PTR(pb) = (cnt << 18) | 0xB80u;
+        if (cnt)
+            memcpy((void *)XBOX_PTR(pb + 4), (const void *)XBOX_PTR(src), cnt * 4u);
+        pb += 4u + cnt * 4u;
+    } else {
+        for (;;) {
+            *(uint32_t *)XBOX_PTR(pb) = 0x400B80u;
+            memcpy((void *)XBOX_PTR(pb + 4), (const void *)XBOX_PTR(src), 64u);
+            pb += 68u;
+            cnt -= 16u;
+            if (cnt == 0u)
+                break;
+            src += 64u;
+            if (cnt < 16u) {
+                *(uint32_t *)XBOX_PTR(pb) = (cnt << 18) | 0xB80u;
+                memcpy((void *)XBOX_PTR(pb + 4), (const void *)XBOX_PTR(src), cnt * 4u);
+                pb += 4u + cnt * 4u;
+                break;
+            }
+            if (pb >= MEM32(0x234774u)) {
+                MEM32(0x234770u) = pb;
+                pb = call_0021EF00_pb_flush();
+            }
         }
     }
 
+    MEM32(0x234770u) = pb;
+    ecx = 0;
+    esp += 8; /* stdcall ret 4 */
+}
+
+recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
+{
     (void)xbox_va;
     return (recomp_func_t)0;
 }

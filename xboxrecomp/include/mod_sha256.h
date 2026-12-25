@@ -8,6 +8,9 @@
 #if defined(_WIN32)
 #include <windows.h>
 #endif
+#if defined(__aarch64__) && defined(__ARM_FEATURE_CRYPTO)
+#include <arm_neon.h>
+#endif
 
 typedef struct { uint32_t h[8]; uint64_t len; uint8_t buf[64]; size_t used; } Sha;
 
@@ -24,6 +27,53 @@ static const uint32_t k_sha[64] = {
 
 #define ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 
+#if defined(__aarch64__) && defined(__ARM_FEATURE_CRYPTO)
+static void sha_block(Sha *s, const uint8_t *p)
+{
+    uint32x4_t orig_abcd = vld1q_u32(&s->h[0]);
+    uint32x4_t orig_efgh = vld1q_u32(&s->h[4]);
+    uint32x4_t abcd = orig_abcd;
+    uint32x4_t efgh = orig_efgh;
+    uint32x4_t msg0 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p +  0)));
+    uint32x4_t msg1 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 16)));
+    uint32x4_t msg2 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 32)));
+    uint32x4_t msg3 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 48)));
+    uint32x4_t wk, tmp;
+
+#define SHA256_4ROUNDS(m0, m1, m2, m3, r, upd) do { \
+        wk = vaddq_u32((m0), vld1q_u32(&k_sha[(r)])); \
+        tmp = abcd; \
+        abcd = vsha256hq_u32(abcd, efgh, wk); \
+        efgh = vsha256h2q_u32(efgh, tmp, wk); \
+        if (upd) (m0) = vsha256su1q_u32(vsha256su0q_u32((m0), (m1)), (m2), (m3)); \
+    } while (0)
+
+    SHA256_4ROUNDS(msg0, msg1, msg2, msg3,  0, 1);
+    SHA256_4ROUNDS(msg1, msg2, msg3, msg0,  4, 1);
+    SHA256_4ROUNDS(msg2, msg3, msg0, msg1,  8, 1);
+    SHA256_4ROUNDS(msg3, msg0, msg1, msg2, 12, 1);
+
+    SHA256_4ROUNDS(msg0, msg1, msg2, msg3, 16, 1);
+    SHA256_4ROUNDS(msg1, msg2, msg3, msg0, 20, 1);
+    SHA256_4ROUNDS(msg2, msg3, msg0, msg1, 24, 1);
+    SHA256_4ROUNDS(msg3, msg0, msg1, msg2, 28, 1);
+
+    SHA256_4ROUNDS(msg0, msg1, msg2, msg3, 32, 1);
+    SHA256_4ROUNDS(msg1, msg2, msg3, msg0, 36, 1);
+    SHA256_4ROUNDS(msg2, msg3, msg0, msg1, 40, 1);
+    SHA256_4ROUNDS(msg3, msg0, msg1, msg2, 44, 1);
+
+    SHA256_4ROUNDS(msg0, msg1, msg2, msg3, 48, 0);
+    SHA256_4ROUNDS(msg1, msg2, msg3, msg0, 52, 0);
+    SHA256_4ROUNDS(msg2, msg3, msg0, msg1, 56, 0);
+    SHA256_4ROUNDS(msg3, msg0, msg1, msg2, 60, 0);
+
+#undef SHA256_4ROUNDS
+
+    vst1q_u32(&s->h[0], vaddq_u32(abcd, orig_abcd));
+    vst1q_u32(&s->h[4], vaddq_u32(efgh, orig_efgh));
+}
+#else
 static void sha_block(Sha *s, const uint8_t *p)
 {
     uint32_t w[64], a, b, c, d, e, f, g, h;
@@ -42,6 +92,7 @@ static void sha_block(Sha *s, const uint8_t *p)
     }
     s->h[0] += a; s->h[1] += b; s->h[2] += c; s->h[3] += d; s->h[4] += e; s->h[5] += f; s->h[6] += g; s->h[7] += h;
 }
+#endif
 
 static void sha_init(Sha *s)
 {
