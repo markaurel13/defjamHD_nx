@@ -286,6 +286,7 @@ body {
 .f-pill.gold { border-color: rgba(245, 185, 66, 0.45); color: var(--gold); background: rgba(245, 185, 66, 0.1); }
 .f-pill.red { border-color: rgba(217, 20, 50, 0.5); color: #ff8596; background: rgba(217, 20, 50, 0.12); }
 .f-pill.green { border-color: rgba(47, 209, 122, 0.45); color: var(--green); background: rgba(47, 209, 122, 0.1); }
+.f-pill.blue { border-color: rgba(77, 163, 255, 0.45); color: #6eb8ff; background: rgba(77, 163, 255, 0.1); }
 
 /* Cards */
 .card {
