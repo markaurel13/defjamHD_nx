@@ -207,7 +207,7 @@ export function generateEnvTxt(config) {
 export async function probePackAvailability(pack, candidateBases) {
   for (const cand of candidateBases) {
     if (!cand || !cand.url) continue;
-    const base = cand.url.replace(/\/+$/, '');
+    const base = resolveAppUrl(cand.url.replace(/\/+$/, ''));
     const manifestUrl = `${base}/${pack.id}/manifest.ini`;
     const hdpackUrl = `${base}/${pack.id}/textures.hdpack`;
     try {
@@ -334,18 +334,28 @@ export async function inspectDroppedModSources(fileEntries, knownPacks) {
   return found;
 }
 
+// Base URL of the web installer root (works identically in main thread and inside worker.js).
+const APP_BASE_URL = new URL('../../', import.meta.url).href;
+
+export function resolveAppUrl(url) {
+  if (!url || /^https?:\/\//i.test(url)) return url;
+  return new URL(url, APP_BASE_URL).href;
+}
+
 async function fetchBytesChecked(url, signal) {
-  const r = await fetch(url, { signal });
+  const fullUrl = resolveAppUrl(url);
+  const r = await fetch(fullUrl, { signal });
   if (!r.ok) {
-    throw new Error(t('errDownload', { url, status: r.status }));
+    throw new Error(t('errDownload', { url: fullUrl, status: r.status }));
   }
   return new Uint8Array(await r.arrayBuffer());
 }
 
 async function* streamFetchUrl(url, signal) {
-  const r = await fetch(url, { signal });
+  const fullUrl = resolveAppUrl(url);
+  const r = await fetch(fullUrl, { signal });
   if (!r.ok) {
-    throw new Error(t('errDownload', { url, status: r.status }));
+    throw new Error(t('errDownload', { url: fullUrl, status: r.status }));
   }
   if (!r.body || !r.body.getReader) {
     yield new Uint8Array(await r.arrayBuffer());
