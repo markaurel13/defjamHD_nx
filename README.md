@@ -91,13 +91,29 @@ Initial boot defaults (`DEFJAM_GPU_MHZ`, `DEFJAM_AF`, `DEFJAM_LOD_BIAS`, `DEFJAM
 Replace or expand the Beatbox soundtrack with your own music:
 
 1. Create or open the folder **`sdmc:/switch/defjamx_re/songs/`** on your Switch SD card.
-2. Copy up to **27** audio files in **`.mp3`**, **`.flac`**, **`.ogg`**, or **`.wav`** format.
+2. Copy your audio files in **`.mp3`**, **`.flac`**, **`.ogg`**, or **`.wav`** format.
 3. Launch the game — your tracks will appear inside the in-game **Beatbox** menu, where you can toggle which songs play.
-4. During menus or fights, skip or restart tracks on the fly:
-   - **`R3 + D-Pad Right`** — Next track
-   - **`R3 + D-Pad Left`** — Restart / previous track
 
-*(You can enable or disable the `R3 + D-Pad` shortcuts anytime in the Mod Menu.)*
+> [!NOTE]
+> The game has a **maximum limit of ~30 custom tracks** (`27` slots available after the original soundtrack and built-in extras). Any extra files beyond the limit will be ignored.
+
+### File Naming Format
+
+If your file doesn't include embedded metadata tags, name it using **`Artist - Title`** (with a hyphen surrounded by spaces) so it displays cleanly in-game:
+
+```text
+Artist - Title.mp3
+```
+
+**Examples:**
+```text
+sdmc:/switch/defjamx_re/songs/50 Cent - In Da Club.mp3
+sdmc:/switch/defjamx_re/songs/DMX - X Gon' Give It to Ya.flac
+sdmc:/switch/defjamx_re/songs/Snoop Dogg - Drop It Like It's Hot.ogg
+```
+
+- Files without ` - ` will show as `Unknown Artist`.
+- Placing files inside a subfolder (e.g. `songs/Favorites/Artist - Title.mp3`) uses the subfolder name as the album; otherwise it defaults to `Custom Songs`.
 
 ---
 
