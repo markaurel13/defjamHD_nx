@@ -206,6 +206,13 @@ function updateSummaryAndButtons() {
   const canBuild = Boolean(state.manifest && gameOk && !state.isBuilding);
 
   $('btn-build-zip').disabled = !canBuild;
+  $('btn-pick-iso').disabled = state.isBuilding;
+  $('input-iso').disabled = state.isBuilding;
+  const dropZone = $('drop-game');
+  dropZone.classList.toggle('disabled', state.isBuilding);
+  dropZone.setAttribute('aria-disabled', String(state.isBuilding));
+  dropZone.tabIndex = state.isBuilding ? -1 : 0;
+  if (state.isBuilding) dropZone.classList.remove('dragover');
 }
 
 function setProgressHud(show, pct = 0, label = '', file = '', stats = '', showCancel = true) {
@@ -223,6 +230,7 @@ function setProgressHud(show, pct = 0, label = '', file = '', stats = '', showCa
 }
 
 async function handleGameSource(source) {
+  if (state.isBuilding) return;
   state.rawGameSource = source;
   state.gameInfo = null;
   renderGameStatus();
@@ -476,12 +484,14 @@ function triggerBlobDownload(blob, filename) {
 function wireDropzone(zone, onDrop) {
   zone.addEventListener('dragover', (e) => {
     e.preventDefault();
+    if (state.isBuilding) return;
     zone.classList.add('dragover');
   });
   zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
   zone.addEventListener('drop', async (e) => {
     e.preventDefault();
     zone.classList.remove('dragover');
+    if (state.isBuilding) return;
     await onDrop(e.dataTransfer);
   });
 }
@@ -506,8 +516,13 @@ async function init() {
   }
 
   // Step 1 controls
-  $('btn-pick-iso').addEventListener('click', (e) => { e.stopPropagation(); $('input-iso').click(); });
-  $('drop-game').addEventListener('click', () => $('input-iso').click());
+  $('btn-pick-iso').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.isBuilding) $('input-iso').click();
+  });
+  $('drop-game').addEventListener('click', () => {
+    if (!state.isBuilding) $('input-iso').click();
+  });
   $('input-iso').addEventListener('change', (e) => {
     const f = e.target.files?.[0];
     if (f) handleGameSource({ kind: 'iso', file: f });

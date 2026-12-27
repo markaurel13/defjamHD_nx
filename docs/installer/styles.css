@@ -348,6 +348,19 @@ code {
   color: #fff;
 }
 
+.dropzone.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dropzone.disabled:hover,
+.dropzone.disabled.dragover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: transparent;
+}
+.dropzone.disabled .btn {
+  pointer-events: none;
+}
+
 /* Dropzones */
 .dropzone {
   border: 2px dashed rgba(255, 255, 255, 0.2);
