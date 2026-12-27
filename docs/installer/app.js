@@ -403,16 +403,21 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
   const channel = new MessageChannel();
 
   let dlIframe = null;
-  const cleanup = () => {
+  const cleanup = (removeIframe = true) => {
     worker.terminate();
     if (dlIframe) {
-      dlIframe.remove();
+      const frame = dlIframe;
       dlIframe = null;
+      if (removeIframe) {
+        frame.remove();
+      } else {
+        setTimeout(() => frame.remove(), 15000);
+      }
     }
   };
   signal.addEventListener('abort', () => {
     channel.port1.postMessage({ type: 'cancel' });
-    cleanup();
+    cleanup(true);
   }, { once: true });
 
   await new Promise((resolve, reject) => {
@@ -440,7 +445,7 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
           `${formatSpeed(data.speedBps)} · ETA ${formatEta(data.etaSec)}`
         );
       } else if (data.type === 'done') {
-        cleanup();
+        cleanup(false);
         setProgressHud(true, 100, t('doneZip'), '', '', false);
         log(t('doneZip'), 'ok');
         state.hasDownloaded = true;
