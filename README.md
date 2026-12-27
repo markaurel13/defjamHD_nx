@@ -39,7 +39,7 @@ A high-performance native port of **Def Jam: Fight for NY** (Original Xbox NTSC-
    - Download the latest `defjamx.nro` from **[Releases](https://github.com/markaurel13/defjamHD_nx/releases)** (already bundled when using the Web Installer) and copy it to `sdmc:/switch/defjamx_re/defjamx.nro`.
 
 > [!TIP]
-> Launch **Def Jam: Fight for NY Remastered** from the Homebrew Menu using **title override** (hold **`R`** while starting any installed game) for full RAM access. Do **not** launch in Album / Applet Mode.
+> Remember to activate **4th core in Sphaira** in order to have a smooth experience.
 
 ---
 
