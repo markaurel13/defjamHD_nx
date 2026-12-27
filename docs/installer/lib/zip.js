@@ -128,7 +128,7 @@ export class ZipWriter {
     for (const e of this.entries) {
       const zip64 = e.start >= 0xffffffff;
       const extra = zip64 ? 12 : 0;
-      const rec = new DataView(new ArrayBuffer(46 + extra));
+      const rec = new DataView(new ArrayBuffer(46));
       rec.setUint32(0, 0x02014b50, true); // central dir sig
       rec.setUint16(4, 45, true);         // version made by
       rec.setUint16(6, zip64 ? 45 : 20, true);
@@ -142,13 +142,15 @@ export class ZipWriter {
       rec.setUint16(28, e.name.length, true);
       rec.setUint16(30, extra, true);
       rec.setUint32(42, zip64 ? 0xffffffff : e.start, true);
-      if (zip64) {
-        rec.setUint16(46, 0x0001, true);
-        rec.setUint16(48, 8, true);
-        rec.setBigUint64(50, BigInt(e.start), true);
-      }
       await this.write(new Uint8Array(rec.buffer));
       await this.write(e.name);
+      if (zip64) {
+        const extraBuf = new DataView(new ArrayBuffer(12));
+        extraBuf.setUint16(0, 0x0001, true);
+        extraBuf.setUint16(2, 8, true);
+        extraBuf.setBigUint64(4, BigInt(e.start), true);
+        await this.write(new Uint8Array(extraBuf.buffer));
+      }
     }
 
     const cdSize = this.offset - cdStart;
