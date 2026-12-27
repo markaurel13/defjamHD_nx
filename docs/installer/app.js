@@ -38,6 +38,7 @@ const state = {
   gameInfo: null,
   packSources: new Map(), // packId -> { mode: 'local'|'remote', baseUrl }
   isBuilding: false,
+  hasDownloaded: false,
   abortCtrl: null,
   swReady: false,
 };
@@ -206,6 +207,7 @@ function updateSummaryAndButtons() {
   const canBuild = Boolean(state.manifest && gameOk && !state.isBuilding);
 
   $('btn-build-zip').disabled = !canBuild;
+  $('btn-build-zip').textContent = t(state.hasDownloaded ? 'btnBuildZipAgain' : 'btnBuildZip');
   $('btn-pick-iso').disabled = state.isBuilding;
   $('input-iso').disabled = state.isBuilding;
   const dropZone = $('drop-game');
@@ -231,6 +233,7 @@ function setProgressHud(show, pct = 0, label = '', file = '', stats = '', showCa
 
 async function handleGameSource(source) {
   if (state.isBuilding) return;
+  state.hasDownloaded = false;
   state.rawGameSource = source;
   state.gameInfo = null;
   renderGameStatus();
@@ -359,6 +362,7 @@ async function runBuild(mode) {
       await writeEntriesToZipSink({ sink, entries, onProgress, signal });
       setProgressHud(true, 100, t('doneZip'), '', '', false);
       log(t('doneZip'), 'ok');
+      state.hasDownloaded = true;
     }
     $('chip-step-2').classList.add('done');
   } catch (err) {
@@ -439,6 +443,7 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
         cleanup();
         setProgressHud(true, 100, t('doneZip'), '', '', false);
         log(t('doneZip'), 'ok');
+        state.hasDownloaded = true;
         $('chip-step-2').classList.add('done');
         resolve();
       } else if (data.type === 'error') {
