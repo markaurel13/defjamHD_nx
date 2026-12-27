@@ -113,7 +113,7 @@ const STRINGS = {
     btnCancel: 'Cancelar',
     cancelRequested: 'Cancelando operación…',
     doneDir: '¡Instalación completada en switch/defjamx_re/!',
-    doneZip: '¡Archivo .zip listo! Extrae la carpeta defjamx_re dentro de sdmc:/switch/.',
+    doneZip: '¡Archivo .zip listo! Extráelo en la tarjeta SD de tu Switch.',
     doneUpdate: '¡Actualización descargada! Extrae defjamx.nro dentro de sdmc:/switch/defjamx_re/.',
 
     logTitle: 'Registro en vivo',
@@ -267,7 +267,7 @@ const STRINGS = {
     btnCancel: 'Cancel',
     cancelRequested: 'Cancelling operation…',
     doneDir: 'Installation complete in switch/defjamx_re/!',
-    doneZip: '.zip file ready! Extract defjamx_re into sdmc:/switch/.',
+    doneZip: '.zip file ready! Extract into your Switch SD card.',
     doneUpdate: 'Update downloaded! Extract defjamx.nro into sdmc:/switch/defjamx_re/.',
 
     logTitle: 'Live Activity Log',
