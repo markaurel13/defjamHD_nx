@@ -22,7 +22,7 @@ A high-performance native port of **Def Jam: Fight for NY** (Original Xbox NTSC-
 - **True 16:9 Widescreen:** Full-screen gameplay instead of the original 4:3, without stretching the screen or fighters.
 - **Built-In Mod Menu (`Hold Minus (-) for 1s`):** Unlock Everything option (in RAM, without touching your real save), plus live toggles for FPS counter, Nintendo/Xbox button layout, and more.
 - **English & Spanish Translations:** Plays in **English** or **Spanish (ZARF)** automatically in True 16:9 widescreen based on your Switch language *(Portuguese support coming soon)*.
-- **Custom Tracks:** Yes, you heard that right — **you can now add your own music to the game!** Drop up to **27** `.mp3`, `.flac`, `.ogg`, or `.wav` tracks into `sdmc:/switch/defjamx_re/songs/` (more info in the [Custom Tracks](#custom-tracks) section) and skip/restart live with `R3 + D-Pad Right / Left`.
+- **Custom Tracks:** Yes, you heard that right — **you can now add your own music to the game!** Drop up to **27** `.mp3`, `.flac`, `.ogg`, or `.wav` tracks into `sdmc:/switch/defjamx_re/songs/` (more info in the [Custom Tracks](#custom-tracks) section). Your music plays both in the menus and during fights!
 - **Up to 4-Player Local Multiplayer:** Full support for Handheld, Pro Controller, Dual Joy-Con, and sideways Single Joy-Con with native **HD Rumble**.
 - **1-Click Browser Installer:** Build your complete Switch package from your own Xbox `.iso` / `.xiso` **100% locally in your browser**—no command line, no uploads.
 
