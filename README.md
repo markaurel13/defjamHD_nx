@@ -94,8 +94,8 @@ Replace or expand the Beatbox soundtrack with your own music:
 2. Copy your audio files in **`.mp3`**, **`.flac`**, **`.ogg`**, or **`.wav`** format.
 3. Launch the game — your tracks will appear inside the in-game **Beatbox** menu, where you can toggle which songs play.
 
-> [!NOTE]
-> The game has a **maximum limit of ~30 custom tracks** (`27` slots available after the original soundtrack and built-in extras). Any extra files beyond the limit will be ignored.
+> [!IMPORTANT]
+> The original game has a natural limit of **35 active songs** in the Beatbox playlist. To make sure your custom tracks play in-game, you will need to **disable several original game songs inside the Beatbox menu**. (You can add up to **27** custom track files in `songs/`.)
 
 ### File Naming Format
 
