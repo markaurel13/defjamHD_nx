@@ -17,12 +17,12 @@ A high-performance native port of **Def Jam: Fight for NY** (Original Xbox NTSC-
 
 ## ✨ Features
 
-- **Locked 60 FPS on Stock Switch:** Smooth, responsive gameplay on **stock `1020 MHz` CPU** with zero CPU overclocking, powered by a bare-metal **Deko3D** renderer (official `384 MHz` handheld GPU profile by default; configurable `307 / 384 / 460 MHz`).
-- **13,932 Remastered HD Textures:** Every fighter, portrait, outfit, tattoo, chain, menu, and loading screen rebuilt in crisp HD—loaded seamlessly in the background via LZ4 `.hdpack` archives.
-- **True 16:9 Widescreen + SMAA:** Full-screen gameplay with expanded menu artwork, **SMAA** anti-aliasing, **16× Anisotropic Filtering**, and **`-0.25` LOD Bias** in both Handheld (`1280×480`) and Docked (`1280×540`) modes.
-- **Built-In Mod Menu (`Hold Minus (-) for 1s`):** Unlock **all 74 fighters, venues & 10,000 pts** in RAM without touching your real save, plus live toggles for FPS counter, AF, RCAS sharpening, LOD bias, 16:9/4:3, HD Rumble, and Nintendo/Xbox button layout.
-- **English & Spanish Out of the Box:** Plays in **English** or **Spanish (ZARF)** automatically based on your Switch language—including 162 4× HD Spanish UI textures.
-- **Custom Beatbox Soundtrack:** Drop up to **27** `.mp3`, `.flac`, `.ogg`, or `.wav` tracks into `sdmc:/switch/defjamx_re/songs/` and skip/restart live with `R3 + D-Pad Right / Left`.
+- **Locked 60 FPS on Stock Switch:** Smooth, responsive gameplay on **stock `1020 MHz` CPU** with zero CPU overclocking, powered by a bare-metal **Deko3D** renderer.
+- **HD Textures:** Every fighter, portrait, outfit, tattoo, chain, menu, and loading screen rebuilt in **Full HD**.
+- **True 16:9 Widescreen:** Full-screen gameplay instead of the original 4:3, without stretching the screen or fighters.
+- **Built-In Mod Menu (`Hold Minus (-) for 1s`):** Unlock Everything option (in RAM, without touching your real save), plus live toggles for FPS counter, Nintendo/Xbox button layout, and more.
+- **English & Spanish Translations:** Plays in **English** or **Spanish (ZARF)** automatically in True 16:9 widescreen based on your Switch language *(Portuguese support coming soon)*.
+- **Custom Tracks:** Yes, you heard that right — you can now add your own music to the game! Drop up to **27** `.mp3`, `.flac`, `.ogg`, or `.wav` tracks into `sdmc:/switch/defjamx_re/songs/` (more info in the **Custom Tracks** section) and skip/restart live with `R3 + D-Pad Right / Left`.
 - **Up to 4-Player Local Multiplayer:** Full support for Handheld, Pro Controller, Dual Joy-Con, and sideways Single Joy-Con with native **HD Rumble**.
 - **1-Click Browser Installer:** Build your complete Switch package from your own Xbox `.iso` / `.xiso` **100% locally in your browser**—no command line, no uploads.
 
