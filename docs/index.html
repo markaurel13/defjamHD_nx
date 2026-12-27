@@ -28,13 +28,7 @@
           <span class="step-num">1</span><span data-i18n="stepper1">Copia Xbox</span>
         </a>
         <a href="#step-2" class="step-chip" id="chip-step-2" role="listitem">
-          <span class="step-num">2</span><span data-i18n="stepper2">Mods y HD</span>
-        </a>
-        <a href="#step-3" class="step-chip" id="chip-step-3" role="listitem">
-          <span class="step-num">3</span><span data-i18n="stepper3">Ajustes</span>
-        </a>
-        <a href="#step-4" class="step-chip" id="chip-step-4" role="listitem">
-          <span class="step-num">4</span><span data-i18n="stepper4">Instalar</span>
+          <span class="step-num">2</span><span data-i18n="stepper2">Instalar</span>
         </a>
       </div>
       <div class="lang-switch" id="lang-switch" aria-label="Idioma">
@@ -63,12 +57,11 @@
       <p class="hero-lead" data-i18n-html="heroLead"></p>
 
       <div class="feature-pills">
-        <span class="f-pill gold" data-i18n="pillDeko">Deko3D · 60 FPS</span>
-        <span class="f-pill" data-i18n="pillSmaa">SMAA + 16× AF</span>
-        <span class="f-pill" data-i18n="pillWide">16:9 Widescreen</span>
-        <span class="f-pill red" data-i18n="pillHd">13,932 Texturas HD</span>
-        <span class="f-pill green" data-i18n="pillEs">Español ZARF</span>
-        <span class="f-pill" data-i18n="pillLocal">100% Local en Navegador</span>
+        <span class="f-pill gold" data-i18n="pillFps">60 FPS</span>
+        <span class="f-pill red" data-i18n="pillHd">Texturas HD</span>
+        <span class="f-pill" data-i18n="pillWide">16:9 True Widescreen</span>
+        <span class="f-pill green" data-i18n="pillLang">Inglés / Español</span>
+        <span class="f-pill" data-i18n="pillTracks">Pistas personalizadas</span>
       </div>
     </header>
 
@@ -80,15 +73,12 @@
       </div>
       <p class="card-desc" data-i18n-html="step1Desc"></p>
 
-      <div class="dropzone" id="drop-game" tabindex="0" role="button" aria-label="Seleccionar ISO o carpeta del juego">
+      <div class="dropzone" id="drop-game" tabindex="0" role="button" aria-label="Seleccionar ISO o XISO">
         <input type="file" id="input-iso" accept=".iso,.xiso" hidden />
-        <input type="file" id="input-folder" webkitdirectory hidden />
         <div class="drop-icon" aria-hidden="true">💿</div>
-        <div class="drop-title" data-i18n="dropGameTitle">Arrastra aquí tu ISO, XISO o carpeta del juego</div>
-        <div class="drop-sub" data-i18n="dropGameSub">Lectura directa por bloques (sin cargar 3 GB en RAM)</div>
+        <div class="drop-title" data-i18n="dropGameTitle">Arrastra aquí tu .ISO o .XISO</div>
         <div class="drop-actions">
           <button type="button" class="btn btn-primary-sm" id="btn-pick-iso" data-i18n="btnPickIso">Seleccionar .ISO / .XISO</button>
-          <button type="button" class="btn btn-secondary-sm" id="btn-pick-folder" data-i18n="btnPickFolder">Seleccionar Carpeta del Juego</button>
         </div>
       </div>
 
@@ -107,160 +97,23 @@
       </div>
     </section>
 
-    <!-- Step 2: Mods & HD Studio -->
+    <!-- Step 2: Build & Install -->
     <section class="card" id="step-2">
       <div class="card-head">
-        <h2 data-i18n="step2Title">2. Mods Remastered y Texturas HD</h2>
-        <span class="section-badge opt" data-i18n="step2Badge">Opcional · Recomendado</span>
-      </div>
-      <p class="card-desc" data-i18n-html="step2Desc"></p>
-
-      <div class="preset-bar">
-        <button type="button" class="preset-btn active" id="preset-full" data-i18n="presetFull">★ Remastered Completo</button>
-        <button type="button" class="preset-btn" id="preset-es-ui" data-i18n="presetEsUi">Español + Menús HD</button>
-        <button type="button" class="preset-btn" id="preset-base" data-i18n="presetBase">Solo Juego Base</button>
-      </div>
-
-      <!-- Featured ZARF Spanish Translation Card -->
-      <article class="mod-card featured" id="card-es-zarf">
-        <div class="mod-main">
-          <div class="mod-head-row">
-            <span class="mod-title" id="zarf-title">Traducción al Español + HD (ZARF) 1.0.1</span>
-            <span class="status-pill ok" data-i18n="zarfBadge">INCLUIDO · PARCHEO EN NAVEGADOR</span>
-          </div>
-          <p class="mod-desc" data-i18n="zarfDesc"></p>
-          <div class="mod-meta" data-i18n="zarfMeta"></div>
-        </div>
-        <label class="toggle" aria-label="Activar traducción al español ZARF">
-          <input type="checkbox" id="toggle-zarf" checked />
-          <span class="toggle-track"></span>
-        </label>
-      </article>
-
-      <!-- 4 HD Texture Pack Cards (rendered dynamically from manifest.json) -->
-      <div class="mods-grid" id="hd-packs-grid"></div>
-
-      <!-- Manual Local Packs Dropzone -->
-      <details class="sub-panel" id="manual-packs-panel">
-        <summary data-i18n="manualToggle">¿Tienes packs descargados en tu PC? Arrástralos aquí (ZIP o carpeta mods/)</summary>
-        <div class="sub-panel-body">
-          <div class="dropzone compact" id="drop-mods" tabindex="0" role="button">
-            <input type="file" id="input-mod-zip" accept=".zip" multiple hidden />
-            <input type="file" id="input-mod-folder" webkitdirectory hidden />
-            <div class="drop-title" data-i18n="manualDropTitle">Arrastra archivos .zip o carpetas de packs HD</div>
-            <div class="drop-sub" data-i18n="manualDropSub"></div>
-            <div class="drop-actions">
-              <button type="button" class="btn btn-secondary-sm" id="btn-pick-mod-zip" data-i18n="btnPickModZip">Seleccionar .ZIP(s)</button>
-              <button type="button" class="btn btn-secondary-sm" id="btn-pick-mod-folder" data-i18n="btnPickModFolder">Seleccionar carpeta mods/</button>
-            </div>
-          </div>
-          <p class="hint-small" data-i18n-html="manualHint"></p>
-        </div>
-      </details>
-
-      <!-- Optional Beatbox Custom Songs -->
-      <details class="sub-panel" id="songs-panel">
-        <summary data-i18n="songsToggle">Música personalizada Beatbox (opcional — hasta 27 canciones)</summary>
-        <div class="sub-panel-body">
-          <div class="dropzone compact" id="drop-songs" tabindex="0" role="button">
-            <input type="file" id="input-songs" accept=".mp3,.flac,.ogg,.wav" multiple hidden />
-            <div class="drop-title" data-i18n="songsDropTitle">Arrastra canciones (.mp3, .flac, .ogg, .wav)</div>
-            <div class="drop-sub" data-i18n="songsDropSub"></div>
-            <div class="drop-actions">
-              <button type="button" class="btn btn-secondary-sm" id="btn-pick-songs" data-i18n="btnPickSongs">Añadir canciones</button>
-              <button type="button" class="btn btn-ghost-sm" id="btn-clear-songs" hidden data-i18n="songsClear">Quitar todas</button>
-            </div>
-          </div>
-          <div class="songs-meta" id="songs-count"></div>
-          <ul class="songs-list" id="songs-list"></ul>
-        </div>
-      </details>
-    </section>
-
-    <!-- Step 3: Switch Configuration (defjamx_env.txt) -->
-    <section class="card" id="step-3">
-      <div class="card-head">
-        <h2 data-i18n="step3Title">3. Configuración de Switch</h2>
-        <span class="section-badge mono" data-i18n="step3Badge">defjamx_env.txt</span>
-      </div>
-      <p class="card-desc" data-i18n-html="step3Desc"></p>
-
-      <div class="cfg-grid">
-        <div class="cfg-item">
-          <label class="cfg-label" data-i18n="cfgGpu">Perfil GPU Handheld</label>
-          <div class="seg-group" data-cfg="gpuMhz">
-            <button type="button" data-val="307" data-i18n="cfgGpu307">307 MHz · Stock</button>
-            <button type="button" data-val="384" class="active" data-i18n="cfgGpu384">384 MHz · Recomendado</button>
-            <button type="button" data-val="460" data-i18n="cfgGpu460">460 MHz · Máximo</button>
-          </div>
-        </div>
-
-        <div class="cfg-item">
-          <label class="cfg-label" data-i18n="cfgLang">Idioma del Juego</label>
-          <div class="seg-group" data-cfg="lang">
-            <button type="button" data-val="auto" class="active" data-i18n="cfgLangAuto">Auto Switch</button>
-            <button type="button" data-val="es" data-i18n="cfgLangEs">Español (ZARF)</button>
-            <button type="button" data-val="en" data-i18n="cfgLangEn">Inglés</button>
-          </div>
-        </div>
-
-        <div class="cfg-item">
-          <label class="cfg-label" data-i18n="cfgAf">Filtrado Anisotrópico</label>
-          <div class="seg-group" data-cfg="af">
-            <button type="button" data-val="16" class="active">16×</button>
-            <button type="button" data-val="8">8×</button>
-            <button type="button" data-val="4">4×</button>
-            <button type="button" data-val="1">1×</button>
-          </div>
-        </div>
-
-        <div class="cfg-item">
-          <label class="cfg-label" data-i18n="cfgLod">Mipmap LOD Bias</label>
-          <div class="seg-group" data-cfg="lodBias">
-            <button type="button" data-val="-0.25" class="active" data-i18n="cfgLodSharp">-0.25 · Más nítido</button>
-            <button type="button" data-val="0" data-i18n="cfgLodZero">0.0 · Neutro</button>
-          </div>
-        </div>
-
-        <div class="cfg-item">
-          <label class="cfg-label" data-i18n="cfgFpsLog">Telemetría FPS en log</label>
-          <div class="seg-group" data-cfg="fpsLog">
-            <button type="button" data-val="false" class="active" data-i18n="cfgOff">Desactivado</button>
-            <button type="button" data-val="true" data-i18n="cfgOn">Activado</button>
-          </div>
-        </div>
-      </div>
-
-      <details class="sub-panel">
-        <summary data-i18n="envPreviewToggle">Ver vista previa de defjamx_env.txt</summary>
-        <div class="sub-panel-body">
-          <pre class="code-preview" id="env-preview"></pre>
-        </div>
-      </details>
-    </section>
-
-    <!-- Step 4: Build & Install -->
-    <section class="card" id="step-4">
-      <div class="card-head">
-        <h2 data-i18n="step4Title">4. Generar e Instalar</h2>
-        <span class="section-badge gold" data-i18n="step4Badge">Streaming ZIP64</span>
+        <h2 data-i18n="step2Title">2. Generar e Instalar</h2>
+        <span class="section-badge gold" data-i18n="step2Badge">Streaming ZIP64</span>
       </div>
 
       <div class="breakdown" id="breakdown">
         <div class="bk-row"><span data-i18n="bkGame">Juego base Xbox</span><span class="bk-val" id="bk-game">~2.9 GB</span></div>
         <div class="bk-row"><span data-i18n="bkCore">Port Switch (defjamx.nro + env + licencias)</span><span class="bk-val" id="bk-core">~20.9 MB</span></div>
-        <div class="bk-row" id="bk-row-zarf"><span data-i18n="bkZarf">Español ZARF (parches + HD)</span><span class="bk-val" id="bk-zarf">~152 MB</span></div>
-        <div class="bk-row" id="bk-row-hd"><span id="bk-hd-label">Packs de texturas HD (4)</span><span class="bk-val" id="bk-hd">~1.72 GB</span></div>
-        <div class="bk-row" id="bk-row-songs" hidden><span id="bk-songs-label">Canciones Beatbox (0)</span><span class="bk-val" id="bk-songs">0 B</span></div>
-        <div class="bk-row total"><span data-i18n="bkTotal">Tamaño total estimado</span><span class="bk-val" id="bk-total">~4.8 GB</span></div>
+        <div class="bk-row" id="bk-row-hd" hidden><span id="bk-hd-label">Packs de texturas HD (0)</span><span class="bk-val" id="bk-hd">0 B</span></div>
+        <div class="bk-row total"><span data-i18n="bkTotal">Tamaño total estimado</span><span class="bk-val" id="bk-total">~3.0 GB</span></div>
       </div>
 
       <div class="build-actions">
-        <button type="button" class="btn btn-gold-lg" id="btn-install-dir" disabled data-i18n="btnInstallDir">⚡ Instalar directo a microSD / Carpeta</button>
-        <button type="button" class="btn btn-primary-lg" id="btn-build-zip" disabled data-i18n="btnBuildZip">📦 Descargar ZIP64 (defjamx_re_switch.zip)</button>
-        <button type="button" class="btn btn-secondary-lg" id="btn-update-only" disabled data-i18n="btnUpdateOnly">🔄 Solo actualizar port (defjamx_re_update.zip)</button>
+        <button type="button" class="btn btn-primary-lg" id="btn-build-zip" disabled data-i18n="btnBuildZip">Descargar</button>
       </div>
-      <p class="hint-small center" id="dir-api-note" hidden data-i18n="dirApiNote"></p>
 
       <!-- Live Progress HUD -->
       <div class="progress-hud" id="progress-hud" hidden>
@@ -291,29 +144,10 @@
       </div>
     </section>
 
-    <!-- Step 5: Switch Setup & Controls -->
-    <section class="card" id="step-5">
-      <div class="card-head">
-        <h2 data-i18n="step5Title">5. Cómo jugarlo en tu Nintendo Switch</h2>
-      </div>
-      <ol class="guide-list">
-        <li data-i18n-html="guide1"></li>
-        <li data-i18n-html="guide2"></li>
-        <li data-i18n-html="guide3"></li>
-      </ol>
-      <div class="shortcuts-grid">
-        <div class="shortcut-card"><kbd data-i18n="kbdModMenu">Mantén (-) 1s</kbd><span data-i18n="shortcutMenu">Abrir / cerrar Mod Menu</span></div>
-        <div class="shortcut-card"><kbd>L + R + ↓</kbd><span data-i18n="shortcutFps">Mostrar / ocultar FPS</span></div>
-        <div class="shortcut-card"><kbd>R3 + D-Pad</kbd><span data-i18n="shortcutSongs">Control de Beatbox</span></div>
-        <div class="shortcut-card"><kbd>Reiniciar</kbd><span data-i18n="shortcutRestart">Reiniciar cambios (Unlock All / idioma)</span></div>
-      </div>
-    </section>
-
     <footer class="footer">
       <div class="footer-links">
         <a href="https://github.com/markaurel13/defjamHD_nx" target="_blank" rel="noopener" data-i18n="footerRepo">Repositorio GitHub</a>
         <a href="https://github.com/markaurel13/defjamHD_nx/releases" target="_blank" rel="noopener" data-i18n="footerReleases">Releases</a>
-        <a href="./HOSTING_HDPACKS.md" target="_blank" rel="noopener" data-i18n="footerHosting">Guía de hosting HD</a>
       </div>
       <p class="footer-credits" data-i18n-html="footerCredits"></p>
       <p class="footer-legal" data-i18n="footerLegal"></p>
