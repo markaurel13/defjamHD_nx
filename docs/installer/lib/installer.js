@@ -170,10 +170,22 @@ export function generateEnvTxt(config) {
     lines.push('');
   }
 
+  const CANONICAL_PACK_ORDER = [
+    'hd-textures-high-v1-1-0',
+    'hd-fighters-v1-1-0',
+    'hd-fighter-portraits-v1-0-1',
+    'menu-ui-hd-wide-v1-7-1',
+    'es-zarf',
+  ];
+  const rank = (id) => {
+    const idx = CANONICAL_PACK_ORDER.indexOf(id);
+    return idx === -1 ? CANONICAL_PACK_ORDER.length : idx;
+  };
   const ordered = [...enabledPacks];
   if (enableZarf && !ordered.includes('es-zarf')) {
     ordered.push('es-zarf');
   }
+  ordered.sort((a, b) => rank(a) - rank(b));
   lines.push('# Deterministic HD texture pack order (last wins: es-zarf overrides English UI).');
   if (ordered.length > 0) {
     lines.push(`DEFJAM_TEXTURE_PACKS=${ordered.join(';')}`);
