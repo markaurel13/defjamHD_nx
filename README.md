@@ -13,24 +13,18 @@
 
 A high-performance native port of **Def Jam: Fight for NY** (Original Xbox NTSC-U, Title ID `0x45410049`) for the Nintendo Switch, built via static recompilation.
 
-Unlike traditional emulation, the original game runs natively on Nintendo Switch hardware with zero emulation overhead—delivering locked **60 FPS** gameplay on a bare-metal **Deko3D** renderer, crisp **SMAA** anti-aliasing, **16:9 native widescreen**, **13,932 remastered HD textures**, **Spanish translation (ZARF)**, a **custom Beatbox soundtrack**, an **in-game Mod Menu**, and **up to 4-player local multiplayer**.
-
 ---
 
 ## ✨ Features
 
-- **Bare-Metal Deko3D Engine (60 FPS):** Built directly on Tegra X1 hardware using `deko3d`, a vendored patched `uam` shader compiler, persistent SD shader caching (`dksh_cache.bin`), and native BC1/BC2/BC3 texture streaming.
-- **Crisp Remastered Visuals:** Native **16:9 widescreen** with expanded menu walls, **SMAA** anti-aliasing in both Handheld (`1280×480`) and Docked (`1280×540`) modes, **16× Anisotropic Filtering**, **`-0.25` Mipmap LOD Bias**, and **3× HD Story Portraits** (`384×384` / `96×96`).
-- **Official Nintendo Switch Clocks:** Runs on stock **`1020 MHz` CPU** with zero CPU overclocking. Uses the official **`384 MHz` handheld GPU** profile by default (configurable `307 / 384 / 460 MHz` in `defjamx_env.txt`).
-- **13,932 Remastered HD Textures:** Loads compressed LZ4 `.hdpack` archives with background RAM preloading across all 4 community HD packs plus ZARF's HD Spanish UI:
-  - `menu-ui-hd-wide-v1-7-1` — 1,787 textures (`164` widescreen extensions)
-  - `hd-fighter-portraits-v1-0-1` — 2,184 Select/Story/loading portraits
-  - `hd-fighters-v1-1-0` — 218 main 3D fighter atlases & injury maps
-  - `hd-textures-high-v1-1-0` — 9,581 Story Mode clothing, hair, tattoo, jewelry & shop icon textures
-- **Spanish Translation Included (ZARF):** Automatically enabled when your Switch system language is Spanish (or forced via `DEFJAM_LANG=es`). The Web Installer rebuilds all 5 patched files directly in your browser from 28 binary `.djd` deltas alongside 162 4× HD Spanish textures.
-- **In-Game Mod Menu (`Hold Minus (-) for 1s`):** Live toggles for **Unlock Everything** (all 74 fighters, venues, and 10,000 pts purely in RAM without touching your real SD save), FPS counter, AF, RCAS sharpening, LOD bias, 16:9/4:3 Widescreen, HD Rumble, Nintendo/Xbox button layout, and Beatbox song shortcuts—with automatic clean restart when needed.
-- **Custom Beatbox Soundtrack:** Drop up to **27** `.mp3`, `.flac`, `.ogg`, or `.wav` tracks into `sdmc:/switch/defjamx_re/songs/` and skip/restart songs on the fly using `R3 + D-Pad Right / Left`.
-- **Up to 4-Player Local Multiplayer:** Full support for Handheld, Pro Controller, Dual Joy-Con, and sideways Single Joy-Con with persistent player slot assignment and native **HD Rumble**.
+- **Locked 60 FPS on Stock Switch:** Smooth, responsive gameplay on **stock `1020 MHz` CPU** with zero CPU overclocking, powered by a bare-metal **Deko3D** renderer (official `384 MHz` handheld GPU profile by default; configurable `307 / 384 / 460 MHz`).
+- **13,932 Remastered HD Textures:** Every fighter, portrait, outfit, tattoo, chain, menu, and loading screen rebuilt in crisp HD—loaded seamlessly in the background via LZ4 `.hdpack` archives.
+- **True 16:9 Widescreen + SMAA:** Full-screen gameplay with expanded menu artwork, **SMAA** anti-aliasing, **16× Anisotropic Filtering**, and **`-0.25` LOD Bias** in both Handheld (`1280×480`) and Docked (`1280×540`) modes.
+- **Built-In Mod Menu (`Hold Minus (-) for 1s`):** Unlock **all 74 fighters, venues & 10,000 pts** in RAM without touching your real save, plus live toggles for FPS counter, AF, RCAS sharpening, LOD bias, 16:9/4:3, HD Rumble, and Nintendo/Xbox button layout.
+- **English & Spanish Out of the Box:** Plays in **English** or **Spanish (ZARF)** automatically based on your Switch language—including 162 4× HD Spanish UI textures.
+- **Custom Beatbox Soundtrack:** Drop up to **27** `.mp3`, `.flac`, `.ogg`, or `.wav` tracks into `sdmc:/switch/defjamx_re/songs/` and skip/restart live with `R3 + D-Pad Right / Left`.
+- **Up to 4-Player Local Multiplayer:** Full support for Handheld, Pro Controller, Dual Joy-Con, and sideways Single Joy-Con with native **HD Rumble**.
+- **1-Click Browser Installer:** Build your complete Switch package from your own Xbox `.iso` / `.xiso` **100% locally in your browser**—no command line, no uploads.
 
 ---
 
