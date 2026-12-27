@@ -332,7 +332,7 @@ async function runBuild(mode) {
     });
 
     const onProgress = ({ written, totalBytes, currentFile, speedBps, etaSec }) => {
-      const pct = 15 + (written / Math.max(1, totalBytes)) * 85;
+      const pct = Math.min(99, 15 + (written / Math.max(1, totalBytes)) * 84);
       setProgressHud(
         true,
         pct,
@@ -351,7 +351,7 @@ async function runBuild(mode) {
       const sink = {
         write: (u8) => writable.write(u8),
         close: () => {
-          setProgressHud(true, 100, t('logFinalizingZip'), '', '', false);
+          setProgressHud(true, 99, t('logFinalizingZip'), '', '', false);
           return writable.close();
         },
       };
@@ -427,7 +427,7 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
         document.body.appendChild(iframe);
         dlIframe = iframe;
       } else if (data.type === 'progress') {
-        const pct = 15 + (data.written / Math.max(1, data.totalBytes)) * 85;
+        const pct = Math.min(99, 15 + (data.written / Math.max(1, data.totalBytes)) * 84);
         setProgressHud(
           true,
           pct,
