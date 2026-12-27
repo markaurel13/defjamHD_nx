@@ -6,7 +6,7 @@
   "releases_url": "https://github.com/markaurel13/defjamHD_nx/releases",
   "root_dir": "switch/defjamx_re",
   "hdpacks_local_base": "./mods",
-  "hdpacks_remote_base": "",
+  "hdpacks_remote_base": "https://huggingface.co/datasets/reck145/defjam-nx-hdpacks/resolve/main",
   "builds": [
     {
       "edition": "USA (NTSC-U)",
