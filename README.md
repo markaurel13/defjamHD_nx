@@ -32,35 +32,11 @@ A high-performance native port of **Def Jam: Fight for NY** (Original Xbox NTSC-
 
 1. **Prepare Your Package (Web Installer):**
    - Open the **[Def Jam: Fight for NY Remastered Web Installer](https://markaurel13.github.io/defjamHD_nx/)** in your browser (runs 100% locally—your game files are never uploaded).
-   - Drop your own legal **USA (NTSC-U)** Xbox copy (`.iso`, `.xiso`, or extracted folder containing `default.xbe`, SHA-256 `31cc0d11...`).
-   - Toggle the included **ZARF Spanish translation**, any of the **4 HD texture packs**, optional **custom Beatbox songs**, and your initial **`defjamx_env.txt`** settings.
-   - Choose one of the three output options:
-     - **Direct install to microSD / folder** *(Chrome, Edge, Brave)*
-     - **Streaming ZIP64 download** (`defjamx_re_switch.zip`) — extract into `sdmc:/`
-     - **Quick Update ZIP** (`defjamx_re_update.zip`) — updates `defjamx.nro` + `LICENSES.txt` without re-selecting your ISO
+   - Drop your own legal **USA (NTSC-U)** Xbox copy (`.iso` or `.xiso`, Title ID `0x45410049`).
+   - Click **Download** to generate `defjamx_re_switch.zip` and extract it directly into your Switch SD card.
 
 2. **Manual Updates (`defjamx.nro`):**
    - Download the latest `defjamx.nro` from **[Releases](https://github.com/markaurel13/defjamHD_nx/releases)** (already bundled when using the Web Installer) and copy it to `sdmc:/switch/defjamx_re/defjamx.nro`.
-
-Your microSD card directory structure should look like this:
-
-```text
-sdmc:/
-└── switch/
-    └── defjamx_re/
-        ├── defjamx.nro                    # Latest Switch executable
-        ├── defjamx_env.txt                # Initial runtime settings (GPU, AF, LOD, pack order)
-        ├── modmenu.cfg                    # Saved in-game Mod Menu preferences (created automatically)
-        ├── LICENSES.txt                   # Third-party license notices
-        ├── game/                          # Extracted Xbox NTSC-U disc files (default.xbe, assets/, audio/, movies/...)
-        ├── mods/                          # Optional HD texture & language packs
-        │   ├── es-zarf/                   # ZARF Spanish translation (patched game/ + textures.hdpack)
-        │   ├── menu-ui-hd-wide-v1-7-1/    # HD Menus & 16:9 widescreen walls
-        │   ├── hd-fighter-portraits-v1-0-1/ # HD Select/Story/loading portraits
-        │   ├── hd-fighters-v1-1-0/        # HD 3D fighter atlases & injury maps
-        │   └── hd-textures-high-v1-1-0/   # HD Story customization clothing & icons
-        └── songs/                         # Optional custom Beatbox tracks (.mp3/.flac/.ogg/.wav, up to 27)
-```
 
 > [!TIP]
 > Launch **Def Jam: Fight for NY Remastered** from the Homebrew Menu using **title override** (hold **`R`** while starting any installed game) for full RAM access. Do **not** launch in Album / Applet Mode.
