@@ -154,6 +154,8 @@ const STRINGS = {
     logProbedManual: 'No hay espejo remoto activo para los packs HD. Arrastra tus packs locales o usa tools/serve_installer.py.',
     logWritingFile: 'Escribiendo {name} ({size})…',
     logBuildingZip: 'Creando el archivo .zip…',
+    logFinalizingZip: 'Finalizando y guardando el archivo .zip…',
+    errZipUnsupported: 'Tu navegador no soporta descargas grandes de .zip. Usa Chrome, Edge o Brave.',
     logGameVerified: 'Juego verificado: Def Jam: Fight for NY (USA) — {count} archivos ({size}).',
   },
   en: {
@@ -303,6 +305,8 @@ const STRINGS = {
     logProbedManual: 'No remote mirror configured for HD packs. Drop local packs or run tools/serve_installer.py.',
     logWritingFile: 'Writing {name} ({size})…',
     logBuildingZip: 'Creating the .zip file…',
+    logFinalizingZip: 'Finalizing and saving the .zip file…',
+    errZipUnsupported: 'Your browser does not support large .zip downloads. Please use Chrome, Edge, or Brave.',
     logGameVerified: 'Verified: Def Jam: Fight for NY (USA) — {count} files ({size}).',
   },
 };

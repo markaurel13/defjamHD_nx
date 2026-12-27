@@ -208,7 +208,7 @@ function updateSummaryAndButtons() {
   $('btn-build-zip').disabled = !canBuild;
 }
 
-function setProgressHud(show, pct = 0, label = '', file = '', stats = '') {
+function setProgressHud(show, pct = 0, label = '', file = '', stats = '', showCancel = true) {
   const hud = $('progress-hud');
   hud.hidden = !show;
   if (!show) return;
@@ -218,6 +218,8 @@ function setProgressHud(show, pct = 0, label = '', file = '', stats = '') {
   $('progress-label').textContent = label;
   $('progress-file').textContent = file;
   $('progress-stats').textContent = stats;
+  const cancelBtn = $('btn-cancel');
+  if (cancelBtn) cancelBtn.hidden = !showCancel;
 }
 
 async function handleGameSource(source) {
@@ -294,7 +296,7 @@ async function runBuild(mode) {
         });
       } catch (err) {
         if (err.name === 'AbortError') throw err;
-        log(`Save picker unavailable (${err.message}); falling back to streaming download.`, 'warn');
+        log(`Save picker unavailable (${err.message}); falling back to browser download.`, 'warn');
       }
     }
 
@@ -334,17 +336,20 @@ async function runBuild(mode) {
 
     if (mode === 'dir') {
       await writeEntriesToDirectory({ rootDirHandle: dirHandle, entries, onProgress, signal });
-      setProgressHud(true, 100, t('doneDir'));
+      setProgressHud(true, 100, t('doneDir'), '', '', false);
       log(t('doneDir'), 'ok');
     } else {
       const writable = await saveHandle.createWritable();
       const sink = {
         write: (u8) => writable.write(u8),
-        close: () => writable.close(),
+        close: () => {
+          setProgressHud(true, 100, t('logFinalizingZip'), '', '', false);
+          return writable.close();
+        },
       };
       log(t('logBuildingZip'));
       await writeEntriesToZipSink({ sink, entries, onProgress, signal });
-      setProgressHud(true, 100, t('doneZip'));
+      setProgressHud(true, 100, t('doneZip'), '', '', false);
       log(t('doneZip'), 'ok');
     }
     $('chip-step-2').classList.add('done');
@@ -366,7 +371,7 @@ async function runBuild(mode) {
 
 async function runZipViaServiceWorker(enabledPackIds, signal) {
   if (!('serviceWorker' in navigator)) {
-    throw new Error('Tu navegador no soporta descargas ZIP64 en streaming. Usa Chrome, Edge o Brave.');
+    throw new Error(t('errZipUnsupported'));
   }
   await navigator.serviceWorker.ready;
   const reg = await navigator.serviceWorker.getRegistration();
