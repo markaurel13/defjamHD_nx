@@ -99,7 +99,6 @@ const STRINGS = {
     envPreviewToggle: 'Ver vista previa de defjamx_env.txt',
 
     step2Title: '2. Generar e Instalar',
-    step2Badge: 'Streaming ZIP64',
     bkGame: 'Juego base Xbox',
     bkCore: 'Port Switch (defjamx.nro + env + licencias)',
     bkZarf: 'Español ZARF (parches + HD)',
@@ -113,7 +112,7 @@ const STRINGS = {
     btnCancel: 'Cancelar',
     cancelRequested: 'Cancelando operación…',
     doneDir: '¡Instalación completada en switch/defjamx_re/!',
-    doneZip: '¡Paquete ZIP64 listo! Extrae la carpeta defjamx_re dentro de sdmc:/switch/.',
+    doneZip: '¡Archivo .zip listo! Extrae la carpeta defjamx_re dentro de sdmc:/switch/.',
     doneUpdate: '¡Actualización descargada! Extrae defjamx.nro dentro de sdmc:/switch/defjamx_re/.',
 
     logTitle: 'Registro en vivo',
@@ -154,7 +153,7 @@ const STRINGS = {
     logProbedAuto: 'Auto-descarga activa: {n}/4 packs HD listos en 1 clic.',
     logProbedManual: 'No hay espejo remoto activo para los packs HD. Arrastra tus packs locales o usa tools/serve_installer.py.',
     logWritingFile: 'Escribiendo {name} ({size})…',
-    logBuildingZip: 'Construyendo archivo ZIP64 en streaming…',
+    logBuildingZip: 'Creando el archivo .zip…',
     logGameVerified: 'Juego verificado: Def Jam: Fight for NY (USA) — {count} archivos ({size}).',
   },
   en: {
@@ -249,7 +248,6 @@ const STRINGS = {
     envPreviewToggle: 'Show live defjamx_env.txt preview',
 
     step2Title: '2. Build & Install',
-    step2Badge: 'Streaming ZIP64',
     bkGame: 'Xbox base game',
     bkCore: 'Switch port (defjamx.nro + env + licenses)',
     bkZarf: 'ZARF Spanish (patches + HD)',
@@ -263,7 +261,7 @@ const STRINGS = {
     btnCancel: 'Cancel',
     cancelRequested: 'Cancelling operation…',
     doneDir: 'Installation complete in switch/defjamx_re/!',
-    doneZip: 'ZIP64 package ready! Extract defjamx_re into sdmc:/switch/.',
+    doneZip: '.zip file ready! Extract defjamx_re into sdmc:/switch/.',
     doneUpdate: 'Update downloaded! Extract defjamx.nro into sdmc:/switch/defjamx_re/.',
 
     logTitle: 'Live Activity Log',
@@ -304,7 +302,7 @@ const STRINGS = {
     logProbedAuto: '1-click auto-download active: {n}/4 HD packs ready.',
     logProbedManual: 'No remote mirror configured for HD packs. Drop local packs or run tools/serve_installer.py.',
     logWritingFile: 'Writing {name} ({size})…',
-    logBuildingZip: 'Streaming ZIP64 archive…',
+    logBuildingZip: 'Creating the .zip file…',
     logGameVerified: 'Verified: Def Jam: Fight for NY (USA) — {count} files ({size}).',
   },
 };
