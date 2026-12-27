@@ -58,7 +58,7 @@ async function resolveGameFiles(game) {
 }
 
 self.onmessage = async ({ data }) => {
-  setLanguage(data.lang || 'es');
+  setLanguage(data.lang || 'en');
   const sink = portSink(data.port);
   const log = (text, level = 'info') => postMessage({ type: 'log', text, level });
 

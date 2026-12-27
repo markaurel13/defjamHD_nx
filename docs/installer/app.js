@@ -376,7 +376,7 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
   await navigator.serviceWorker.ready;
   const reg = await navigator.serviceWorker.getRegistration();
   if (!reg || !reg.active) {
-    throw new Error('Service Worker no activo. Recarga la página e inténtalo de nuevo.');
+    throw new Error(t('errSwInactive'));
   }
 
   const serializableSources = {};
@@ -390,7 +390,14 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
   const worker = new Worker('./installer/worker.js', { type: 'module' });
   const channel = new MessageChannel();
 
-  const cleanup = () => worker.terminate();
+  let dlIframe = null;
+  const cleanup = () => {
+    worker.terminate();
+    if (dlIframe) {
+      dlIframe.remove();
+      dlIframe = null;
+    }
+  };
   signal.addEventListener('abort', () => {
     channel.port1.postMessage({ type: 'cancel' });
     cleanup();
@@ -410,7 +417,7 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
         iframe.hidden = true;
         iframe.src = `./__download__/${dlId}`;
         document.body.appendChild(iframe);
-        setTimeout(() => iframe.remove(), 120000);
+        dlIframe = iframe;
       } else if (data.type === 'progress') {
         const pct = 15 + (data.written / Math.max(1, data.totalBytes)) * 85;
         setProgressHud(
@@ -422,7 +429,7 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
         );
       } else if (data.type === 'done') {
         cleanup();
-        setProgressHud(true, 100, t('doneZip'));
+        setProgressHud(true, 100, t('doneZip'), '', '', false);
         log(t('doneZip'), 'ok');
         $('chip-step-2').classList.add('done');
         resolve();
@@ -567,8 +574,8 @@ async function init() {
       log(t('logProbedAuto', { n: state.packSources.size }), 'ok');
     }
   } catch (err) {
-    log(`Error cargando manifest.json: ${err.message}`, 'error');
-    showModal(`Error cargando release/manifest.json: ${err.message}`);
+    log(t('errManifest', { msg: err.message }), 'error');
+    showModal(t('errManifest', { msg: err.message }));
   }
 }
 
