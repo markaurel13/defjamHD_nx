@@ -22,7 +22,7 @@ A high-performance native port of **Def Jam: Fight for NY** (Original Xbox NTSC-
 - **True 16:9 Widescreen:** Full-screen gameplay instead of the original 4:3, without stretching the screen or fighters.
 - **Built-In Mod Menu (`Hold Minus (-) for 1s`):** Unlock Everything option (in RAM, without touching your real save), plus live toggles for FPS counter, Nintendo/Xbox button layout, and more.
 - **English & Spanish Translations:** Plays in **English** or **Spanish (ZARF)** automatically in True 16:9 widescreen based on your Switch language *(Portuguese support coming soon)*.
-- **Custom Tracks:** Yes, you heard that right — you can now add your own music to the game! Drop up to **27** `.mp3`, `.flac`, `.ogg`, or `.wav` tracks into `sdmc:/switch/defjamx_re/songs/` (more info in the **Custom Tracks** section) and skip/restart live with `R3 + D-Pad Right / Left`.
+- **Custom Tracks:** Yes, you heard that right — you can now add your own music to the game! Drop up to **27** `.mp3`, `.flac`, `.ogg`, or `.wav` tracks into `sdmc:/switch/defjamx_re/songs/` (more info in the [Custom Tracks](#custom-tracks) section) and skip/restart live with `R3 + D-Pad Right / Left`.
 - **Up to 4-Player Local Multiplayer:** Full support for Handheld, Pro Controller, Dual Joy-Con, and sideways Single Joy-Con with native **HD Rumble**.
 - **1-Click Browser Installer:** Build your complete Switch package from your own Xbox `.iso` / `.xiso` **100% locally in your browser**—no command line, no uploads.
 
@@ -82,6 +82,22 @@ Hold **`Minus (-)` for 1 second** at any time to open the on-demand **Mod Menu**
 - **Sistema:** HD Rumble toggle, Button Layout (`Nintendo` / `Xbox`).
 
 Initial boot defaults (`DEFJAM_GPU_MHZ`, `DEFJAM_AF`, `DEFJAM_LOD_BIAS`, `DEFJAM_TEXTURE_PACKS`, `DEFJAM_LANG`, `RECOMP_FPS_LOG`) are configured in `sdmc:/switch/defjamx_re/defjamx_env.txt` and generated automatically by the Web Installer.
+
+---
+
+<a id="custom-tracks"></a>
+## 🎵 Custom Tracks
+
+Replace or expand the Beatbox soundtrack with your own music:
+
+1. Create or open the folder **`sdmc:/switch/defjamx_re/songs/`** on your Switch SD card.
+2. Copy up to **27** audio files in **`.mp3`**, **`.flac`**, **`.ogg`**, or **`.wav`** format.
+3. Launch the game — your tracks will appear inside the in-game **Beatbox** menu, where you can toggle which songs play.
+4. During menus or fights, skip or restart tracks on the fly:
+   - **`R3 + D-Pad Right`** — Next track
+   - **`R3 + D-Pad Left`** — Restart / previous track
+
+*(You can enable or disable the `R3 + D-Pad` shortcuts anytime in the Mod Menu.)*
 
 ---
 
