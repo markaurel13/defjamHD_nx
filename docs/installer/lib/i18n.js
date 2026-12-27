@@ -309,7 +309,7 @@ const STRINGS = {
   },
 };
 
-let currentLang = 'es';
+let currentLang = 'en';
 
 export function preferredLanguage() {
   try {
@@ -318,8 +318,7 @@ export function preferredLanguage() {
   } catch {
     // ignore storage restrictions
   }
-  const nav = (typeof navigator !== 'undefined' && navigator.language) ? navigator.language.toLowerCase() : 'es';
-  return nav.startsWith('es') ? 'es' : 'en';
+  return 'en';
 }
 
 export function getLanguage() {
@@ -327,7 +326,7 @@ export function getLanguage() {
 }
 
 export function setLanguage(lang) {
-  currentLang = STRINGS[lang] ? lang : 'es';
+  currentLang = STRINGS[lang] ? lang : 'en';
   try {
     localStorage.setItem('defjam-re.lang', currentLang);
   } catch {
@@ -337,8 +336,8 @@ export function setLanguage(lang) {
 }
 
 export function t(key, vars = {}) {
-  const dict = STRINGS[currentLang] || STRINGS.es;
-  let text = dict[key] ?? STRINGS.es[key] ?? key;
+  const dict = STRINGS[currentLang] || STRINGS.en;
+  let text = dict[key] ?? STRINGS.en[key] ?? key;
   for (const [k, v] of Object.entries(vars)) {
     text = text.replaceAll(`{${k}}`, String(v));
   }
