@@ -146,7 +146,7 @@ if(NINTENDO_SWITCH)
     # The release lives here, not in the cache: a cached default stays at
     # whatever the build directory was first configured with.
     # -DDEFJAM_SWITCH_VERSION_OVERRIDE=x sets another one.
-    set(DEFJAM_SWITCH_VERSION "1.0.0")
+    set(DEFJAM_SWITCH_VERSION "1.0.1")
     if(DEFJAM_SWITCH_VERSION_OVERRIDE)
         set(DEFJAM_SWITCH_VERSION "${DEFJAM_SWITCH_VERSION_OVERRIDE}")
     endif()
