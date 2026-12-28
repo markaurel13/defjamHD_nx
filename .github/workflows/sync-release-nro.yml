@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-release-nro
+  cancel-in-progress: false
+
 jobs:
   sync-nro:
     runs-on: ubuntu-latest
@@ -24,25 +28,34 @@ jobs:
         run: |
           set -euo pipefail
 
-          meta="$(curl -fsSL \
+          meta_file="$(mktemp)"
+          tmp_nro="$(mktemp)"
+          trap 'rm -f "${meta_file}" "${tmp_nro}"' EXIT
+
+          curl -fsSL \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${GH_TOKEN}" \
-            "https://api.github.com/repos/${REPO}/releases/latest")"
+            -o "${meta_file}" \
+            "https://api.github.com/repos/${REPO}/releases/latest"
 
-          asset_url="$(echo "${meta}" | python3 -c "
+          asset_url="$(python3 - "${meta_file}" <<'PY'
           import json, sys
-          d = json.load(sys.stdin)
-          for a in d.get('assets', []):
-              if a.get('name') == 'defjamx.nro':
-                  print(a['url'])
+          with open(sys.argv[1], "r", encoding="utf-8") as f:
+              d = json.load(f)
+          for a in d.get("assets", []):
+              if a.get("name") == "defjamx.nro":
+                  print(a["url"])
                   break
-          ")"
+          PY
+          )"
 
-          tag="$(echo "${meta}" | python3 -c "
+          tag="$(python3 - "${meta_file}" <<'PY'
           import json, sys
-          d = json.load(sys.stdin)
-          print(d.get('tag_name', '').lstrip('v'))
-          ")"
+          with open(sys.argv[1], "r", encoding="utf-8") as f:
+              d = json.load(f)
+          print(d.get("tag_name", "").lstrip("v"))
+          PY
+          )"
 
           if [ -z "${asset_url}" ]; then
             echo "ERROR: No defjamx.nro asset found in latest release." >&2
@@ -52,17 +65,27 @@ jobs:
           curl -fsSL \
             -H "Accept: application/octet-stream" \
             -H "Authorization: Bearer ${GH_TOKEN}" \
-            -o docs/release/defjamx.nro \
+            -o "${tmp_nro}" \
             "${asset_url}"
 
-          python3 - "${tag}" <<'PY'
-          import hashlib, json, os, sys
+          python3 - "${tmp_nro}" "${tag}" <<'PY'
+          import hashlib, json, os, shutil, sys
 
-          tag = sys.argv[1]
+          tmp_nro, tag = sys.argv[1], sys.argv[2]
           nro_path = "docs/release/defjamx.nro"
           manifest_path = "docs/release/manifest.json"
 
-          size = os.path.getsize(nro_path)
+          size = os.path.getsize(tmp_nro)
+          if size < 1_000_000:
+              raise SystemExit(f"ERROR: Downloaded defjamx.nro is too small ({size} bytes).")
+          with open(tmp_nro, "rb") as f:
+              f.seek(0x10)
+              magic = f.read(4)
+          if magic != b"NRO0":
+              raise SystemExit(f"ERROR: Invalid NRO magic at 0x10: {magic!r}")
+
+          shutil.copyfile(tmp_nro, nro_path)
+
           h = hashlib.sha256()
           with open(nro_path, "rb") as f:
               for chunk in iter(lambda: f.read(1024 * 1024), b""):
@@ -95,4 +118,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/release/defjamx.nro docs/release/manifest.json
           git commit -m "chore(installer): sync defjamx.nro from latest release"
+          git pull --rebase origin main
           git push origin main
