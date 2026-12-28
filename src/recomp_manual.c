@@ -1394,6 +1394,19 @@ static void mc_skip_save_popup(void)
     uint32_t saved_ebx = g_ebx, saved_esi = g_esi, saved_edi = g_edi;
     uint32_t saved_esp = g_esp;
 
+    /* Hide the Xbox memory-access icon if it was left visible (matches
+     * sub_000D3390_gen / sub_000D1620). */
+    if (MEM8(0x0039FD16u) != 0) {
+        g_esp -= 4; MEM32(g_esp) = 0;
+        g_esp -= 4; MEM32(g_esp) = 0;
+        g_esp -= 4; MEM32(g_esp) = 0;
+        g_esp -= 4; MEM32(g_esp) = 0x002B05FCu; /* "_level0._root.hideMemAccessIcon" */
+        g_esp -= 4; MEM32(g_esp) = 0;           /* dummy return address */
+        sub_00144F20();
+        g_esp = saved_esp;
+        MEM8(0x0039FD16u) = 0;
+    }
+
     /* Same completion signal sub_000D16F0 sends when no popup is opened. */
     g_esp -= 4; MEM32(g_esp) = 0;
     g_esp -= 4; MEM32(g_esp) = 0;
