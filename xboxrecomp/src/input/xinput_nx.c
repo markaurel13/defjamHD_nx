@@ -341,10 +341,12 @@ void xbox_nx_pad_rumble(unsigned port, uint16_t left, uint16_t right)
         { HidNpadIdType_No3,      0, 0, {{0}} },
         { HidNpadIdType_No4,      0, 0, {{0}} },
     };
+    static int hh_suppressed = 0;
     HidVibrationDeviceHandle handles[2 * NX_SRCS];
     HidVibrationValue values[2 * NX_SRCS];
     HidVibrationValue v;
     unsigned mask[NX_PADS];
+    unsigned rmask;
     s32 n = 0;
     int i, k;
 
@@ -363,6 +365,24 @@ void xbox_nx_pad_rumble(unsigned port, uint16_t left, uint16_t right)
         return;
     }
     nx_assign(mask);
+    rmask = mask[port];
+
+    if (port == 0) {
+        if ((rmask & 3u) == 3u) {         /* handheld + No1: only rumble No1 */
+            rmask &= ~1u;
+            if (!hh_suppressed) {
+                HidVibrationValue zero = { 0.0f, 160.0f, 0.0f, 320.0f };
+                for (k = 0; k < targets[0].count; k++) {
+                    handles[n] = targets[0].handles[k];
+                    values[n] = zero;
+                    n++;
+                }
+                hh_suppressed = 1;
+            }
+        } else {
+            hh_suppressed = 0;
+        }
+    }
 
     /* Standard HD rumble resonances: 160 Hz low band, 320 Hz high band. */
     v.amp_low   = (float)left  / 65535.0f;
@@ -371,7 +391,7 @@ void xbox_nx_pad_rumble(unsigned port, uint16_t left, uint16_t right)
     v.freq_high = 320.0f;
     for (i = 0; i < NX_SRCS; i++) {
         int c;
-        if (!(mask[port] & (1u << i)))
+        if (!(rmask & (1u << i)))
             continue;
         c = nx_rumble_refresh(&targets[i], 1);
         for (k = 0; k < c; k++) {
