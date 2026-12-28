@@ -44,8 +44,6 @@ __attribute__((weak)) int   xbox_nx_get_rumble(void) { return 1; }
 __attribute__((weak)) void  xbox_nx_set_rumble(int on) { (void)on; }
 __attribute__((weak)) int   xbox_nx_get_nintendo_layout(void) { return 1; }
 __attribute__((weak)) void  xbox_nx_set_nintendo_layout(int on) { (void)on; }
-__attribute__((weak)) int   xbox_nx_get_handheld_split(void) { return 0; }
-__attribute__((weak)) void  xbox_nx_set_handheld_split(int on) { (void)on; }
 
 #define CFG_PATH "sdmc:/switch/defjamx_re/modmenu.cfg"
 #define CFG_TMP  "sdmc:/switch/defjamx_re/modmenu.cfg.tmp"
@@ -398,7 +396,7 @@ static int mod_menu_is_es(void)
 
 static const char *kTabNamesEs[3] = { "MODS", "VIDEO", "SISTEMA" };
 static const char *kTabNamesEn[3] = { "MODS", "VIDEO", "SYSTEM" };
-static const int kTabCounts[3] = { 2, 5, 3 };
+static const int kTabCounts[3] = { 2, 5, 2 };
 
 static int step_int(int cur, const int *arr, int n, int dir)
 {
@@ -465,8 +463,6 @@ void defjam_mod_menu_load_config(void)
             setenv("RECOMP_RUMBLE", val, 1);
         } else if (strcmp(line, "nintendo_layout") == 0) {
             setenv("RECOMP_PAD_LAYOUT", strcmp(val, "0") == 0 ? "position" : "label", 1);
-        } else if (strcmp(line, "handheld_split") == 0) {
-            setenv("RECOMP_HANDHELD_SPLIT", strcmp(val, "1") == 0 ? "1" : "0", 1);
         } else if (strcmp(line, "song_shortcuts") == 0) {
             setenv("DEFJAM_SONG_SHORTCUTS", val, 1);
         } else if (strcmp(line, "unlock_all") == 0) {
@@ -499,7 +495,6 @@ static void save_config(void)
     fprintf(f, "gpu_mhz=%d\n", switch_nx_get_gpu_mhz());
     fprintf(f, "rumble=%d\n", xbox_nx_get_rumble());
     fprintf(f, "nintendo_layout=%d\n", xbox_nx_get_nintendo_layout());
-    fprintf(f, "handheld_split=%d\n", xbox_nx_get_handheld_split());
     fprintf(f, "song_shortcuts=%d\n", song_cursor_get_enabled());
     fprintf(f, "fps_overlay=%d\n", nv2a_dk_get_fps_overlay());
     fclose(f);
@@ -552,9 +547,6 @@ static void activate_option(int tab, int row, int dir)
             break;
         case 1:
             xbox_nx_set_nintendo_layout(!xbox_nx_get_nintendo_layout());
-            break;
-        case 2:
-            xbox_nx_set_handheld_split(!xbox_nx_get_handheld_split());
             break;
         }
     }
@@ -669,18 +661,6 @@ static void get_row_info(int tab, int row, const char **label, char *val, size_t
             *desc = es
                 ? "Nintendo usa las letras A/B/X/Y de la consola. Xbox intercambia A↔B y X↔Y."
                 : "Nintendo matches the console A/B/X/Y labels. Xbox swaps A↔B and X↔Y.";
-            break;
-        }
-        case 2: {
-            int on = xbox_nx_get_handheld_split();
-            *label = es ? "Handheld + Externo (2P)" : "Handheld + External (2P)";
-            snprintf(val, val_cap, "%s", on ? "ON" : "OFF");
-            *desc = es
-                ? "OFF: los controles integrados y el primer control externo comparten P1. "
-                  "ON: la Switch es P1 y el control externo es P2."
-                : "OFF: built-in controls and the first external controller share P1. "
-                  "ON: Switch is P1 and the external controller is P2.";
-            *is_on = on;
             break;
         }
         }

@@ -20,11 +20,10 @@
  *   Start / Back    + / -
  *   sticks, clicks, D-pad as they are
  *
- * Players follow the slots Horizon filled. By default handheld and No1 share
- * player 1 (standard Switch behavior). When RECOMP_HANDHELD_SPLIT=1 (toggled
- * live in the Mod Menu) and nothing is in No2..No4, handheld and No1 are split
- * into two players (handheld player 1, No1 player 2) so a second controller
- * waking up in handheld mode plays as P2 without the controller applet.
+ * Players follow the slots Horizon filled: handheld and No1 share player 1
+ * (standard Switch behavior), No2 is player 2, No3 is player 3, and No4 is
+ * player 4. To play 2P in handheld/tabletop mode, detach the Joy-Cons or
+ * assign a controller to No2.
  * Port 1 is the second USB pad, for split screen; it is plugged in while
  * player 2 has a controller. The log names each change (`[NX] pads:`). Each gets its own port's rumble
  * (xbox_nx_pad_rumble): the Xbox's left, heavy motor as the low band, its
@@ -66,19 +65,16 @@ static PadState s_src[NX_SRCS];
 static int      s_ready;
 static Mutex    s_lock;
 static int      s_positional;
-static int      s_handheld_split;
 static int      s_rotate = 1;
 
 static void nx_pad_init(void)
 {
     const char *layout = getenv("RECOMP_PAD_LAYOUT");
-    const char *hh_split = getenv("RECOMP_HANDHELD_SPLIT");
     const char *joycon = getenv("RECOMP_NX_JOYCON");
     const char *rotate = getenv("RECOMP_NX_JOYCON_ROTATE");
     int i;
 
     s_positional = layout && strcmp(layout, "position") == 0;
-    s_handheld_split = (hh_split && strcmp(hh_split, "1") == 0) ? 1 : 0;
     s_rotate = !(rotate && strcmp(rotate, "0") == 0);
     padConfigureInput(NX_PADS, HidNpadStyleSet_NpadStandard);
     if (joycon && strcmp(joycon, "single") == 0) {
@@ -107,16 +103,9 @@ static void nx_assign(unsigned mask[NX_PADS])
         if (hidGetNpadStyleSet(s_src_id[i]))
             on |= 1u << i;
 
-    if ((on & ~3u) || !s_handheld_split) { /* No2..No4 present, or split OFF */
-        mask[0] = on & 3u;                 /* handheld + No1 share player 1 */
-        for (i = 2; i < NX_SRCS; i++)
-            mask[i - 1] = on & (1u << i);  /* No2->P2, No3->P3, No4->P4 */
-    } else if ((on & 3u) == 3u) {          /* split ON, handheld + No1: 2P */
-        mask[0] = 1u;
-        mask[1] = 2u;
-    } else {
-        mask[0] = on;
-    }
+    mask[0] = on & 3u;                     /* handheld + No1 always share P1 */
+    for (i = 2; i < NX_SRCS; i++)
+        mask[i - 1] = on & (1u << i);      /* No2->P2, No3->P3, No4->P4 */
 
     for (p = 0; p < NX_PADS; p++)
         if (mask[p] != shown[p])
@@ -219,20 +208,6 @@ int xbox_nx_get_nintendo_layout(void)
 void xbox_nx_set_nintendo_layout(int on)
 {
     s_positional = on ? 0 : 1;
-}
-
-int xbox_nx_get_handheld_split(void)
-{
-    if (!s_ready) {
-        const char *e = getenv("RECOMP_HANDHELD_SPLIT");
-        return (e && strcmp(e, "1") == 0) ? 1 : 0;
-    }
-    return s_handheld_split;
-}
-
-void xbox_nx_set_handheld_split(int on)
-{
-    s_handheld_split = on ? 1 : 0;
 }
 
 int xbox_nx_pad_read(unsigned port, uint16_t *digital, uint8_t analog[8],
