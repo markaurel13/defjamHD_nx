@@ -45,8 +45,10 @@ function serveStreamedDownload(job) {
       start(controller) {
         port.onmessage = ({ data }) => {
           if (data.type === 'chunk') controller.enqueue(new Uint8Array(data.buffer));
-          else if (data.type === 'end') controller.close();
-          else if (data.type === 'error') controller.error(new Error(data.message));
+          else if (data.type === 'end') {
+            controller.close();
+            port.postMessage({ type: 'ended' });
+          } else if (data.type === 'error') controller.error(new Error(data.message));
         };
       },
       pull() {

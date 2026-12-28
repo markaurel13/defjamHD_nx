@@ -13,11 +13,13 @@ import { setLanguage, t } from './lib/i18n.js';
 function portSink(port) {
   let credits = 0;
   let cancelled = false;
+  let ended = false;
   let wake = null;
 
   port.onmessage = ({ data }) => {
     if (data.type === 'pull') credits++;
     else if (data.type === 'cancel') cancelled = true;
+    else if (data.type === 'ended') ended = true;
     if (wake) {
       const fn = wake;
       wake = null;
@@ -38,6 +40,13 @@ function portSink(port) {
     },
     async close() {
       port.postMessage({ type: 'end' });
+      const deadline = Date.now() + 10000;
+      while (!ended && !cancelled && Date.now() < deadline) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => { if (wake === resolve) wake = null; resolve(); }, 200);
+          wake = () => { clearTimeout(timer); resolve(); };
+        });
+      }
     },
     fail(message) {
       port.postMessage({ type: 'error', message });
