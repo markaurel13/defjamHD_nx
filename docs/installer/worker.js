@@ -43,8 +43,9 @@ function portSink(port) {
       const deadline = Date.now() + 10000;
       while (!ended && !cancelled && Date.now() < deadline) {
         await new Promise((resolve) => {
-          const timer = setTimeout(() => { if (wake === resolve) wake = null; resolve(); }, 200);
-          wake = () => { clearTimeout(timer); resolve(); };
+          const wakeFn = () => { clearTimeout(timer); resolve(); };
+          const timer = setTimeout(() => { if (wake === wakeFn) wake = null; resolve(); }, 200);
+          wake = wakeFn;
         });
       }
     },

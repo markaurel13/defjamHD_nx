@@ -41,7 +41,6 @@ const STRINGS = {
     statusBadIso: 'No se detectó un sistema de archivos Xbox (XDVDFS) válido en esta imagen.',
     shaLabel: 'SHA-256:',
 
-    step2Title: '2. Mods Remastered y Texturas HD',
     step2Badge: 'Opcional · Recomendado',
     step2Desc:
       'Elige qué mejoras incluir en <code>sdmc:/switch/defjamx_re/mods/</code>. La traducción al español <strong>ZARF</strong> se parchea aquí mismo en el navegador desde tu copia.',
@@ -195,7 +194,6 @@ const STRINGS = {
     statusBadIso: 'No valid Xbox (XDVDFS) file system was found in this image.',
     shaLabel: 'SHA-256:',
 
-    step2Title: '2. Remastered Mods & HD Textures',
     step2Badge: 'Optional · Recommended',
     step2Desc:
       'Choose which enhancements to pack into <code>sdmc:/switch/defjamx_re/mods/</code>. The <strong>ZARF</strong> Spanish patch is applied right here in your browser.',

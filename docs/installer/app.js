@@ -403,6 +403,7 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
   const channel = new MessageChannel();
 
   let dlIframe = null;
+  let activeDlId = null;
   const cleanup = (removeIframe = true) => {
     worker.terminate();
     if (dlIframe) {
@@ -415,17 +416,23 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
       }
     }
   };
-  signal.addEventListener('abort', () => {
-    channel.port1.postMessage({ type: 'cancel' });
-    cleanup(true);
-  }, { once: true });
 
   await new Promise((resolve, reject) => {
+    const onAbort = () => {
+      if (activeDlId && reg.active) {
+        reg.active.postMessage({ type: 'cancel', id: activeDlId });
+      }
+      cleanup(true);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+
     worker.onmessage = ({ data }) => {
       if (data.type === 'log') {
         log(data.text, data.level || 'info');
       } else if (data.type === 'size') {
         const dlId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        activeDlId = dlId;
         reg.active.postMessage(
           { type: 'download', id: dlId, filename: 'defjamx_re_switch.zip', size: data.size, port: channel.port2 },
           [channel.port2]
@@ -445,6 +452,7 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
           `${formatSpeed(data.speedBps)} · ETA ${formatEta(data.etaSec)}`
         );
       } else if (data.type === 'done') {
+        signal.removeEventListener('abort', onAbort);
         cleanup(false);
         setProgressHud(true, 100, t('doneZip'), '', '', false);
         log(t('doneZip'), 'ok');
@@ -452,12 +460,14 @@ async function runZipViaServiceWorker(enabledPackIds, signal) {
         $('chip-step-2').classList.add('done');
         resolve();
       } else if (data.type === 'error') {
-        cleanup();
+        signal.removeEventListener('abort', onAbort);
+        cleanup(true);
         reject(new Error(data.message));
       }
     };
     worker.onerror = (e) => {
-      cleanup();
+      signal.removeEventListener('abort', onAbort);
+      cleanup(true);
       reject(new Error(e.message || 'Worker error'));
     };
 
